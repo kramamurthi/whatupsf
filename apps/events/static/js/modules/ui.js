@@ -23,32 +23,46 @@ export class UIManager {
 
         let startY = 0;
         let currentY = 0;
+        let dragging = false;
 
-        // Touch event handlers for swipe gesture
+        // Swipe down to dismiss. Only from the top of the list, so scrolling a long schedule
+        // back up does not drag the sheet away.
         bottomSheet.addEventListener('touchstart', (e) => {
-            startY = e.touches[0].clientY;
+            startY = currentY = e.touches[0].clientY;
+            dragging = bottomSheet.scrollTop <= 0;
         });
 
         bottomSheet.addEventListener('touchmove', (e) => {
+            if (!dragging) return;
             currentY = e.touches[0].clientY;
             const deltaY = currentY - startY;
-
             if (deltaY > 0) {
-                // Swiping down
-                bottomSheet.style.transform = `translateY(${deltaY}px)`;
+                // Wide screens centre the sheet with translateX(-50%), which has to survive the drag.
+                const x = this.isMobile() ? '0' : '-50%';
+                bottomSheet.style.transform = `translate(${x}, ${deltaY}px)`;
             }
         });
 
-        bottomSheet.addEventListener('touchend', (e) => {
-            const deltaY = currentY - startY;
+        bottomSheet.addEventListener('touchend', () => {
+            if (dragging && currentY - startY > 100) this.closeBottomSheet();
+            // Hand position back to the stylesheet rather than pinning an inline transform.
+            else bottomSheet.style.transform = '';
+            dragging = false;
+        });
 
-            if (deltaY > 100) {
-                // Swipe threshold met - close bottom sheet
-                this.closeBottomSheet();
-            } else {
-                // Return to original position
-                bottomSheet.style.transform = 'translateY(0)';
-            }
+        // The sheet covers the dock, so it needs its own ways out: the close button, Escape,
+        // and tapping anywhere outside it (including the map).
+        bottomSheet.addEventListener('click', (e) => {
+            if (e.target.closest('.sheet__close')) this.closeBottomSheet();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && this.bottomSheetOpen) this.closeBottomSheet();
+        });
+        document.addEventListener('click', (e) => {
+            if (!this.bottomSheetOpen) return;
+            // The dock's context button opens the sheet; let it toggle rather than reopen.
+            if (e.target.closest('#event-bottom-sheet, .dock__context')) return;
+            this.closeBottomSheet();
         });
     }
 
@@ -62,6 +76,7 @@ export class UIManager {
 
         bottomSheet.innerHTML = `
             <div class="drag-handle"></div>
+            <button class="sheet__close" type="button" aria-label="Close">&times;</button>
             <div class="bottom-sheet-content">
                 ${content}
             </div>

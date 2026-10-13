@@ -204,6 +204,11 @@ class WhatUpSFApp {
 
     /** The intentional path to fuller detail, using the existing bottom sheet. */
     openDetail() {
+        // Tapping the same control again puts the sheet away.
+        if (this.ui.bottomSheetOpen) {
+            this.ui.closeBottomSheet();
+            return;
+        }
         const track = this.jukebox?.current;
         const name = this.map.selected?.venueData?.venue || track?.venue;
         const venue = this.venues.find((v) => v.venue === name);

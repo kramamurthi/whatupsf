@@ -289,7 +289,15 @@
         width: 36px; height: 4px; border-radius: 2px;
         background: #2a3542; margin: 0 auto 14px;
     }
-    .sheet__venue { font-size: 20px; font-weight: 600; color: var(--text-0); letter-spacing: -.015em; }
+    .sheet__close {
+        position: absolute; top: 8px; right: 10px;
+        width: 36px; height: 36px; border-radius: 50%;
+        display: grid; place-items: center;
+        background: none; border: 0; cursor: pointer;
+        font-size: 24px; line-height: 1; color: var(--text-1);
+    }
+    .sheet__close:hover { color: var(--text-0); background: #161c25; }
+    .sheet__venue { padding-right: 36px; font-size: 20px; font-weight: 600; color: var(--text-0); letter-spacing: -.015em; }
     .sheet__meta { font-size: 11px; color: var(--text-2); letter-spacing: .06em; text-transform: uppercase; margin-top: 3px; }
     .sheet__list { list-style: none; margin: 14px 0 0; padding: 0; }
     .sheet__list li {
@@ -356,5 +364,5 @@
 
 {% block extra_scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/static/js/map-app.js?v=20261013a"></script>
+<script type="module" src="/static/js/map-app.js?v=20261013b"></script>
 {% endblock %}
