@@ -10,8 +10,12 @@
  *             Drawn faintly, only when the map moves.
  *
  *   flight    The canvas is lifted out above the map, Leaflet fades away, the buildings stand
- *             on real terrain, and the camera flies the FlightPath. On landing the camera
- *             climbs until its view matches the 2D map exactly, and the map fades back in.
+ *             on real terrain, and the camera flies the FlightPath through two-way traffic
+ *             (vehicles.js). At the venue it overshoots, settles in front of a marquee of
+ *             tonight's bill with a crowd on the sidewalks (pedestrians.js), holds, sinks to
+ *             the pavement and lifts straight up to 2000ft (arrival.js). On
+ *             landing the camera climbs until its view matches the 2D map exactly, and the
+ *             map fades back in.
  *
  * Leaflet's zoom is never touched. The landing re-centres the (hidden) map on the
  * destination with the same fixed zoom it already has; the 3D camera does all the scaling.
@@ -21,6 +25,10 @@
  */
 import { Cityscape, toLocal, metresPerPixel } from './cityscape.js';
 import { FlightPath, HIGH_M, easeInOut, lerpHeading } from './flight-path.js';
+import { planArrival, coastPose, liftPose } from './arrival.js';
+import { Marquee, billing } from './marquee.js';
+import { Traffic } from './vehicles.js';
+import { Crowd } from './pedestrians.js';
 import { fetchRoute } from './route.js';
 import { SELECTED } from './markers.js';
 
@@ -40,11 +48,18 @@ const LEVELS = {
 };
 
 const INTRO_MS = 3200;        // map rotates away and the camera takes up its 2000ft hold
-const LAND_MS = 2600;         // climb from 2000ft to the map's own scale, map fades back
-const SKIP_LAND_MS = 1100;
-const flightMs = (metres) => Math.max(9000, Math.min(24000, 6000 + metres / 0.28));
-const easeInOutSine = (t) => (1 - Math.cos(Math.PI * t)) / 2;
+const ARRIVE_LEAD_M = 60;     // the flight hands over to the arrival this far from the end
+const COAST_MS = 3800;        // overshoot and settle in front of the marquee
+const HOLD_MS = 3400;         // look at the bill
+const LIFT_MS = 6400;         // sink to the pavement, then rocket up to 2000ft over the venue
+const LAND_MS = 3600;         // climb from 2000ft to the map's own scale, map fades back
+const SKIP_LAND_MS = 1400;
+const NIGHT = 0x07090d;
 const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, t) => {
+    const x = Math.max(0, Math.min(1, (t - a) / (b - a)));
+    return x * x * (3 - 2 * x);
+};
 
 const VERTEX = `
     attribute float base;
@@ -94,6 +109,7 @@ export class Flyover {
         this.flightId = 0;
         this.mix = 0;                       // 0 = overview, 1 = flight
         this.mapOpacity = 1;
+        this.beaconFade = 1;
         this.pose = null;
         this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     }
@@ -119,6 +135,14 @@ export class Flyover {
         this.scene = new THREE.Scene();
         this.camera = new THREE.PerspectiveCamera(FOV_DEG, 1, 1, 40000);
         this.camera.rotation.order = 'ZXY';
+
+        // Only the solid props (cars, marquee) are lit or fogged by Three.js itself; the line
+        // work does its own fog in the shader.
+        this.scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+        const key = new THREE.DirectionalLight(0xdfe8ff, 1.8);
+        key.position.set(-0.4, -0.6, 1);
+        this.scene.add(key);
+        this.scene.fog = new THREE.Fog(NIGHT, 1e8, 2e8);
 
         this.shared = {
             uTerrain: { value: 0 },
@@ -149,6 +173,7 @@ export class Flyover {
 
         this.flightLayers = new THREE.Group();
         this.scene.add(this.flightLayers);
+        this.props = { marquee: null, traffic: null, crowd: null };
 
         this.hud = this.buildHud();
         this.host.appendChild(this.hud);
@@ -182,7 +207,9 @@ export class Flyover {
             vertexShader: VERTEX,
             fragmentShader: FRAGMENT,
             transparent: true,
-            depthTest: false,
+            // Lines never hide each other (no depth write), but the solid cars and the marquee
+            // do hide the lines behind them.
+            depthTest: true,
             depthWrite: false,
             blending: T.AdditiveBlending,
         });
@@ -201,6 +228,9 @@ export class Flyover {
             this.materials[name].uniforms.uOpacity.value = lerp(lo, hi, this.mix);
         }
         this.materials.origin.uniforms.uOpacity.value = this.materials.route.uniforms.uOpacity.value;
+        // The destination beacon is for finding the venue from the air; parked in front of
+        // it, it would just be a pole through the marquee.
+        this.materials.beacon.uniforms.uOpacity.value *= this.beaconFade;
         this.shared.uTerrain.value = this.mix;
     }
 
@@ -239,10 +269,16 @@ export class Flyover {
         this.camera.rotation.set(tilt, 0, -heading, 'ZXY');
         // Fog only in flight: distance haze is how vector graphics show depth, and without it
         // a few thousand far-off rooflines add up to a solid bar of light on the horizon.
-        const near = 250 + agl * 1.5;
-        const far = 1600 + agl * 5;
-        this.shared.uFogNear.value = lerp(1e8, near, this.mix);
-        this.shared.uFogFar.value = lerp(2e8, far, this.mix);
+        const near = 140 + agl * 1.7;
+        const far = 950 + agl * 5.6;
+        this.shared.uFogNear.value = this.scene.fog.near = lerp(1e8, near, this.mix);
+        this.shared.uFogFar.value = this.scene.fog.far = lerp(2e8, far, this.mix);
+        if (this.flying) {
+            const t = (performance.now() - this.flightStart) / 1000;
+            this.props.traffic?.update(t);
+            this.props.crowd?.update(t);
+            this.props.marquee?.draw(t);
+        }
         this.renderer.render(this.scene, this.camera);
     }
 
@@ -278,12 +314,25 @@ export class Flyover {
 
         const local = [toLocal(from.lat, from.lng), ...latlngs.map(([a, b]) => toLocal(a, b)), toLocal(to.lat, to.lng)];
         const path = new FlightPath(local, (x, y) => this.city.heightAt(x, y));
+        const endS = path.length - ARRIVE_LEAD_M;
+        const timeline = path.timeline(endS);
+        const size = this.mm.map.getSize();
+        const plan = planArrival({
+            venue: local[local.length - 1],
+            roadEnd: local[local.length - 2],
+            travel: path.directionAt(path.length - 20),
+            city: this.city,
+            aspect: size.x / size.y,
+        });
         this.buildFlightLayers(local, path);
+        this.buildProps(local, plan, to);
         this.target = { ...to, route };
 
         this.enterFlight();
         this.skipped = false;
         this.landOn = null;
+        this.beaconFade = 1;
+        this.flightStart = performance.now();
 
         // 3. Swing the map away and take up the 2000ft hold behind the source.
         const startPose = this.pose;
@@ -299,18 +348,70 @@ export class Flyover {
         });
         if (!ok) return;
 
-        // 4. The dive, the street-level run, the climb, the turn to north.
+        // 4. The dive and the street-level run, braking as the venue comes up.
         if (!this.skipped) {
-            const duration = flightMs(path.length);
-            const flown = await this.animate(id, duration, (t) => {
-                const s = path.length * easeInOutSine(t);
+            const seconds = timeline.duration;
+            const flown = await this.animate(id, seconds * 1000, (t) => {
+                const s = timeline.sAt(t * seconds);
                 this.pose = path.poseAt(s);
                 this.updateHud(path, s);
             });
             if (!flown) return;
         }
 
+        // 5. Overshoot, settle facing the marquee, and hold on it. One spring throughout, so
+        //    the hold is the spring's own tail and nothing pops when it ends.
+        if (!this.skipped) {
+            const from = this.pose;
+            const [dx, dy] = path.directionAt(endS);
+            const velocity = [dx * timeline.endSpeed, dy * timeline.endSpeed];
+            const ahead = path.sample(endS + 140);
+            const lookFrom = { x: ahead.x, y: ahead.y, z: ahead.ground };
+            // The map is hidden; centre it now so its tiles are loaded by the time it returns.
+            this.mm.centerOn([to.lat, to.lng]);
+            const total = COAST_MS + HOLD_MS;
+            const parked = await this.animate(id, total, (t) => {
+                const sec = (t * total) / 1000;
+                this.pose = coastPose(plan, from, velocity, lookFrom, sec);
+                this.beaconFade = 1 - 0.9 * smoothstep(0, 2, sec);
+                this.updateHud(path, path.length);
+            });
+            if (!parked) return;
+        }
+
+        // 6. Lift off, straight up, turning north and looking down as it climbs.
+        if (!this.skipped) {
+            const base = this.pose;
+            const lifted = await this.animate(id, LIFT_MS, (t) => {
+                this.pose = liftPose(plan, base, t);
+                this.beaconFade = lerp(0.1, 1, smoothstep(0.3, 1, t));
+                this.updateHud(path, path.length);
+            });
+            if (!lifted) return;
+        }
+
         await this.land(id, this.landOn || to, this.skipped ? SKIP_LAND_MS : LAND_MS);
+    }
+
+    /** The marquee and its crowd at the destination, and traffic along the route. */
+    buildProps(local, plan, to) {
+        this.clearProps();
+        const heightAt = (x, y) => this.city.heightAt(x, y);
+        const venue = this.mm.venues?.find((v) => v.venue === to.venue);
+        const marquee = new Marquee(this.THREE, billing(venue), to.venue);
+        marquee.place(plan.marquee);
+        const traffic = new Traffic(this.THREE, local, heightAt);
+        const crowd = new Crowd(this.THREE, plan.street, heightAt, Math.round(plan.venue.x * 7 + plan.venue.y));
+        this.scene.add(marquee.group, traffic.group, crowd.group);
+        this.props = { marquee, traffic, crowd };
+    }
+
+    clearProps() {
+        this.props.marquee?.group.removeFromParent();
+        this.props.marquee?.dispose();
+        this.props.traffic?.dispose();
+        this.props.crowd?.dispose();
+        this.props = { marquee: null, traffic: null, crowd: null };
     }
 
     /** Keep climbing until the 3D view is the 2D map, then hand back to Leaflet. */
@@ -319,11 +420,17 @@ export class Flyover {
         const finalPose = this.overviewPose();
         const startPose = this.pose;
         const startMix = this.mix;
+        const startFade = this.beaconFade;
         const ok = await this.animate(id, duration, (t) => {
-            const e = easeInOut(t);
+            // The camera arrives a little early and holds, so the crossfade happens over
+            // views that already match. Height moves geometrically: every doubling of
+            // altitude takes the same time, which is what reads as a steady zoom out.
+            const e = easeInOut(Math.min(1, t / 0.8));
             this.pose = lerpPose(startPose, finalPose, e);
-            this.mix = lerp(startMix, 0, e);
-            this.setMapOpacity(Math.max(0, (t - 0.5) / 0.5));
+            this.pose.z = startPose.z * Math.pow(finalPose.z / startPose.z, e);
+            this.mix = startMix * (1 - smoothstep(0.1, 1, t));
+            this.beaconFade = lerp(startFade, 1, e);
+            this.setMapOpacity(smoothstep(0.42, 0.95, t));
         }, { skippable: false });
         if (!ok) return;
         this.exitFlight();
@@ -382,6 +489,8 @@ export class Flyover {
         this.hud.classList.remove('is-on');
         this.pane.appendChild(this.canvas);
         this.setMapOpacity(1);
+        this.clearProps();
+        this.beaconFade = 1;
         this.mix = 0;
         this.applyLevels();
         this.renderOverview();

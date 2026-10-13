@@ -5,10 +5,8 @@
  *   1. Hold at 2000ft, half a mile *behind* the source venue — back along the line of the
  *      route's first stretch — looking at the source.
  *   2. Dive towards the source, levelling out 100ft above the ground as it passes over.
- *   3. Follow the route at 100ft.
- *   4. Half a mile out from the destination, climb back to 2000ft, arriving directly over
- *      the venue, looking straight down, north up.
- * On a route shorter than a mile the dive and the climb overlap into a single swoop.
+ *   3. Follow the route at 100ft, slowing as the destination comes up.
+ * The arrival itself (overshoot, marquee, lift-off) is arrival.js; this ends at the street.
  *
  * Positions are in cityscape's local metres; altitudes are above the smoothed ground.
  * Orientation is (heading, tilt): heading is a compass bearing in radians, tilt is 0 for
@@ -36,6 +34,18 @@ export function lerpHeading(a, b, t) {
     if (d > Math.PI) d -= 2 * Math.PI;
     if (d < -Math.PI) d += 2 * Math.PI;
     return a + d * t;
+}
+
+/** Heading and tilt for a camera at `from` looking at `to` (both [x, y, z]). */
+export function lookAt(from, to) {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const run = Math.hypot(dx, dy);
+    return {
+        heading: Math.atan2(dx, dy),
+        tilt: Math.PI / 2 - Math.atan2(from[2] - to[2], Math.max(run, 1e-3)),
+        run,
+    };
 }
 
 /** Resample a polyline at a fixed spacing. */
@@ -137,11 +147,39 @@ export class FlightPath {
         this.ground = smooth(runningMax(ground, g), g, 2);
     }
 
-    /** Altitude above ground: the dive and the climb, whichever is higher. */
+    /** Altitude above ground: the dive, then street level to the end. */
     agl(s) {
-        const dive = lerp(HIGH_M, LOW_M, easeInOut(clamp01(s / LEG_M)));
-        const climb = lerp(LOW_M, HIGH_M, easeInOut(clamp01((s - (this.length - LEG_M)) / LEG_M)));
-        return Math.max(dive, climb);
+        return lerp(HIGH_M, LOW_M, easeInOut(clamp01(s / LEG_M)));
+    }
+
+    /**
+     * How fast to fly, as a time ↔ distance table up to `endS`: accelerate out of the hold,
+     * cruise, and brake to `endSpeed` so the arrival can pick up without a jolt. Short trips
+     * never reach cruise and simply peak in the middle.
+     */
+    timeline(endS, { accel = 55, startSpeed = 15, endSpeed = 22 } = {}) {
+        const cruise = Math.max(70, Math.min(220, endS / 7));
+        const speed = (s) => Math.min(cruise,
+            Math.sqrt(startSpeed * startSpeed + 2 * accel * s),
+            Math.sqrt(endSpeed * endSpeed + 2 * accel * Math.max(0, endS - s)));
+        const n = Math.max(2, Math.ceil(endS / STEP_M) + 1);
+        const ds = endS / (n - 1);
+        const times = new Float64Array(n);
+        for (let i = 1; i < n; i++) times[i] = times[i - 1] + ds / speed((i - 0.5) * ds);
+        return {
+            duration: times[n - 1],
+            endSpeed,
+            /** Distance flown after t seconds. */
+            sAt(t) {
+                if (t >= times[n - 1]) return endS;
+                let lo = 0, hi = n - 1;
+                while (hi - lo > 1) {
+                    const mid = (lo + hi) >> 1;
+                    if (times[mid] <= t) lo = mid; else hi = mid;
+                }
+                return (lo + (t - times[lo]) / (times[hi] - times[lo])) * ds;
+            },
+        };
     }
 
     sample(s) {
@@ -166,20 +204,17 @@ export class FlightPath {
         // venue, half a mile ahead; skimming the street it is a block or so.
         const lift = (agl - LOW_M) / (HIGH_M - LOW_M);
         const ahead = this.sample(s + lerp(LOOK_NEAR_M, LEG_M, lift));
-        const dx = ahead.x - here.x;
-        const dy = ahead.y - here.y;
-        const run = Math.hypot(dx, dy);
-        let heading = Math.atan2(dx, dy);
-        let tilt = Math.PI / 2 - Math.atan2(z - ahead.ground, Math.max(run, 1e-3));
+        const look = lookAt([here.x, here.y, z], [ahead.x, ahead.y, ahead.ground]);
+        if (look.run < 1e-3) look.heading = this.lastHeading ?? 0;
+        this.lastHeading = look.heading;
+        return { x: here.x, y: here.y, z, heading: look.heading, tilt: look.tilt, agl };
+    }
 
-        // The last half mile also turns the view north-up and straight down, finishing
-        // exactly where the 2D map will pick up.
-        const settle = easeInOut(clamp01((s - (this.length - LEG_M)) / LEG_M));
-        if (run < 1e-3) heading = this.lastHeading ?? 0;
-        this.lastHeading = heading;
-        heading = lerpHeading(heading, 0, settle);
-        tilt = lerp(tilt, 0, settle);
-
-        return { x: here.x, y: here.y, z, heading, tilt, agl };
+    /** Unit direction of travel at distance s, from the smoothed path. */
+    directionAt(s) {
+        const a = this.sample(s - STEP_M);
+        const b = this.sample(s + STEP_M);
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        return [(b.x - a.x) / len, (b.y - a.y) / len];
     }
 }

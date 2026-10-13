@@ -135,6 +135,36 @@ export class Cityscape {
         return [...chunks.values()];
     }
 
+    /**
+     * Footprint of the building containing a point, as [[x, y], ...] in metres, or of the
+     * nearest one within `radius` if none contains it. Null if there is nothing close.
+     */
+    buildingAt(x, y, radius = 30) {
+        if (!this.offsets) {
+            this.offsets = new Uint32Array(this.count + 1);
+            for (let b = 0; b < this.count; b++) this.offsets[b + 1] = this.offsets[b] + this.counts[b];
+        }
+        const cu = this.coordUnit;
+        const qx = x / cu, qy = y / cu, qr = radius / cu;
+        let best = null, bestD = Infinity;
+        for (let b = 0; b < this.count; b++) {
+            const o = this.offsets[b], n = this.counts[b];
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (let k = 0; k < n; k++) {
+                const px = this.xy[(o + k) * 2], py = this.xy[(o + k) * 2 + 1];
+                if (px < minX) minX = px; if (px > maxX) maxX = px;
+                if (py < minY) minY = py; if (py > maxY) maxY = py;
+            }
+            if (qx < minX - qr || qx > maxX + qr || qy < minY - qr || qy > maxY + qr) continue;
+            const ring = [];
+            for (let k = 0; k < n; k++) ring.push([this.xy[(o + k) * 2] * cu, this.xy[(o + k) * 2 + 1] * cu]);
+            const d = pointInRing(x, y, ring) ? 0 : distanceToRing(x, y, ring);
+            if (d < bestD && d <= radius) { best = ring; bestD = d; }
+            if (d === 0) break;
+        }
+        return best;
+    }
+
     postsFor(b) {
         const n = this.counts[b];
         if (this.top[b] - this.base[b] >= FULL_POSTS_DM || n <= SHORT_POSTS) return [...Array(n).keys()];
@@ -168,4 +198,26 @@ export class Cityscape {
         for (let i = 0; i < nx; i += GRID_STRIDE) for (let j = 0; j + 1 < ny; j++) seg(i, j, i, j + 1);
         return { position: Int16Array.from(pos), base: Int16Array.from(base) };
     }
+}
+
+export function pointInRing(x, y, ring) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+}
+
+function distanceToRing(x, y, ring) {
+    let best = Infinity;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ax, ay] = ring[j];
+        const [bx, by] = ring[i];
+        const dx = bx - ax, dy = by - ay;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    }
+    return best;
 }
