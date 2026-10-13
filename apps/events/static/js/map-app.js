@@ -8,6 +8,7 @@
  *   tonight's playlist        -> modules/jukebox.js
  *   the dock's DOM            -> modules/dock.js
  *   bottom sheet / loading    -> modules/ui.js
+ *   wireframe city + flights  -> modules/flyover.js
  */
 import { MapManager } from './modules/map-manager.js';
 import { UIManager } from './modules/ui.js';
@@ -15,6 +16,7 @@ import { CityTime, nowCityMinutes, formatClock } from './modules/city-time.js';
 import { Jukebox } from './modules/jukebox.js';
 import { Dock } from './modules/dock.js';
 import { pickEvent, venueState } from './modules/markers.js';
+import { Flyover } from './modules/flyover.js';
 
 const STADIA_KEY = '1ce6d341-6ad2-4e0e-a58f-9948f9f8d224';
 
@@ -26,6 +28,8 @@ class WhatUpSFApp {
         this.jukebox = null;
         this.dock = null;
         this.venues = [];
+        this.flyover = null;
+        this.flyFrom = null;
     }
 
     async init() {
@@ -54,7 +58,7 @@ class WhatUpSFApp {
             host: document.getElementById('dock'),
             handlers: {
                 onPrev: () => this.jukebox.previous(),
-                onNext: () => this.jukebox.next(),
+                onNext: () => this.nextWithFlight(),
                 onToggle: () => this.jukebox.toggle(),
                 onInfo: () => this.openDetail(),
             },
@@ -72,6 +76,16 @@ class WhatUpSFApp {
         this.requestLocation();
 
         this.ui.hideLoading();
+
+        // The wireframe city is decoration on top of a working map, so it loads last and is
+        // allowed to fail.
+        if (Flyover.supported()) {
+            this.flyover = new Flyover({ mapManager: this.map, host: document.querySelector('.city'), stadiaKey: STADIA_KEY });
+            this.flyover.init().catch((err) => {
+                console.warn('Flyover unavailable:', err);
+                this.flyover = null;
+            });
+        }
     }
 
     async fetchVenues() {
@@ -144,12 +158,26 @@ class WhatUpSFApp {
         this.suppressPan = false;
     }
 
+    /** Next, pressed by hand: the only move that flies, from the old venue to the new. */
+    nextWithFlight() {
+        this.flyFrom = this.jukebox.current;
+        this.jukebox.next();
+        this.flyFrom = null;
+    }
+
     onTrackChanged(track) {
         if (!track) return;
         this.dock.setContext(this.contextFor(track));
+        const from = this.flyFrom;
+        const flight = this.flyover?.ready && from && from.lat != null && track.lat != null && from.venue !== track.venue;
+        // Anything else moving the music mid-flight (a track ending, a dead video) ends the
+        // flight where the music now is, rather than landing somewhere that is not playing.
+        if (!flight && this.flyover?.flying && track.lat != null) this.flyover.skip(track);
         // Following the music through the city: highlight the venue, nudge it into view if it
         // is off-screen, never change the scale. Silent, because the context is already set.
-        this.map.selectVenue(track.venue, { silent: true, pan: !this.suppressPan });
+        // A flight lands on the venue itself, so it does its own positioning.
+        this.map.selectVenue(track.venue, { silent: true, pan: !this.suppressPan && !(flight && this.flyover.canFly) });
+        if (flight) this.flyover.fly(from, track).catch((err) => console.warn('Flight failed:', err));
     }
 
     /** Dock copy for a track: what it is, where it is, and how far away. */

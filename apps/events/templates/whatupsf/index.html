@@ -132,6 +132,40 @@
         to   { transform: scale(1);   opacity: 1; }
     }
 
+    /* ---- wireframe city + flyover ------------------------------------------ */
+
+    /* In the map: a faint layer between tiles and markers, fading in once loaded. */
+    canvas.cityscape {
+        position: absolute; left: 0; top: 0;
+        pointer-events: none;
+        opacity: 0; transition: opacity 1.2s ease;
+    }
+    canvas.cityscape.is-in { opacity: 1; }
+    /* In flight: lifted out above the map, under the vignette, and tappable to skip. */
+    canvas.cityscape.is-flying {
+        z-index: 450;
+        pointer-events: auto; cursor: pointer;
+        transition: none;
+    }
+
+    .route-line { filter: drop-shadow(0 0 3px rgba(57,255,106,.85)); }
+
+    .flyhud {
+        position: absolute; z-index: 630;
+        top: var(--gutter); left: calc(var(--gutter) + 18px);
+        font: 600 11px/1.55 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        letter-spacing: .14em;
+        color: #39ff6a;
+        text-shadow: 0 0 6px rgba(57,255,106,.65);
+        pointer-events: none;
+        opacity: 0; transition: opacity .4s ease;
+    }
+    .flyhud.is-on { opacity: 1; }
+    .flyhud__dest { margin-bottom: 4px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .flyhud__row span { display: inline-block; width: 3.6em; opacity: .6; }
+    .flyhud__row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .flyhud__hint { margin-top: 8px; font-size: 9px; opacity: .45; }
+
     /* "You are here" — present and findable, but it is not the subject of the screen. */
     .me-dot {
         width: 12px; height: 12px; border-radius: 50%;
@@ -364,5 +398,5 @@
 
 {% block extra_scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/static/js/map-app.js?v=20261013b"></script>
+<script type="module" src="/static/js/map-app.js?v=20261013c"></script>
 {% endblock %}

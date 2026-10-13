@@ -30,6 +30,8 @@ export class MapManager {
         this.userMarker = null;
         this.userCircle = null;
         this.userPosition = null;
+        this.routeLine = null;
+        this.routeDest = null;
         this.onSelect = () => {};
     }
 
@@ -60,6 +62,9 @@ export class MapManager {
         this.map.getPane('fogPane').style.pointerEvents = 'none';
         // Every tap target lives together beneath every dot. Interleaving them would let one
         // venue's target sit on top of a neighbour's dot and swallow taps meant for it.
+        // The driving route between venues sits under every tap target and dot.
+        this.map.createPane('routePane').style.zIndex = 380;
+        this.map.getPane('routePane').style.pointerEvents = 'none';
         this.map.createPane('hitPane').style.zIndex = 390;
         this.map.createPane('eventsPane').style.zIndex = 400;
         this.map.createPane('selectPane').style.zIndex = 450;
@@ -78,6 +83,13 @@ export class MapManager {
 
         // Tapping empty map clears the selection rather than leaving a stale highlight.
         this.map.on('click', () => this.clearSelection());
+
+        // Leaflet only re-measures on window resize, but the city window also changes size
+        // when the dock lays out under it. A stale size puts Leaflet's centre off the visual
+        // centre and makes anything sized from getSize() overflow the window.
+        if (window.ResizeObserver) {
+            new ResizeObserver(() => this.map.invalidateSize({ pan: false })).observe(this.map.getContainer());
+        }
 
         return this.map;
     }
@@ -130,6 +142,8 @@ export class MapManager {
      */
     selectMarker(marker, { pan = true, silent = false } = {}) {
         if (!marker) return;
+        // A route only means something while its destination is the selection.
+        if (marker.venueData.venue !== this.routeDest) this.clearRoute();
         if (this.selected && this.selected !== marker) {
             this.markerFactory.setSelected(this.selected, false);
         }
@@ -191,12 +205,36 @@ export class MapManager {
     }
 
     clearSelection() {
+        this.clearRoute();
         if (!this.selected) return;
         this.markerFactory.setSelected(this.selected, false);
         this.selected = null;
         for (const layer of [this.selectionBeacon, this.selectionHalo]) {
             if (layer && this.map.hasLayer(layer)) this.map.removeLayer(layer);
         }
+    }
+
+    // --- route ------------------------------------------------------------------
+
+    /** Draw the route to `destVenue`; it stays until the selection moves elsewhere. */
+    showRoute(latlngs, destVenue) {
+        this.clearRoute();
+        this.routeDest = destVenue;
+        this.routeLine = L.polyline(latlngs, {
+            pane: 'routePane',
+            className: 'route-line',
+            color: '#39ff6a',
+            weight: 3,
+            opacity: 0.9,
+            lineJoin: 'round',
+            interactive: false,
+        }).addTo(this.map);
+    }
+
+    clearRoute() {
+        if (this.routeLine) this.map.removeLayer(this.routeLine);
+        this.routeLine = null;
+        this.routeDest = null;
     }
 
     // --- viewport ---------------------------------------------------------------
@@ -229,6 +267,21 @@ export class MapManager {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Jump the centre to a point, instantly and at the same zoom. Only for when the map is
+     * hidden (the flyover lands on it); a visible map should pan.
+     */
+    centerOn(latlng) {
+        this.map.setView(latlng, this.map.getZoom(), { animate: false });
+    }
+
+    /** Fade the whole map, markers included, for the flyover to take the stage. */
+    setMapOpacity(opacity) {
+        const el = this.map.getContainer();
+        el.style.opacity = opacity >= 1 ? '' : String(opacity);
+        el.style.visibility = opacity <= 0 ? 'hidden' : '';
     }
 
     /** Show where the user is, and remember it for recentring and distance ranking. */
