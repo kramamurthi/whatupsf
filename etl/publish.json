@@ -32,26 +32,7 @@
         "lat": 37.76421748637254,
         "lng": -122.42209381096488,
         "url": "blondiesbarsf.com",
-        "events": [
-            {
-                "eventName": "Happy Hour",
-                "eventTime": "04:00 PM",
-                "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=8UQu8VAmIbg"
-            },
-            {
-                "eventName": "Open bluegrass jam",
-                "eventTime": "06:30 PM",
-                "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=Sz7_cYpgshM"
-            },
-            {
-                "eventName": "The Jimmy Touzel Bluegrass Explosion",
-                "eventTime": "08:30 PM",
-                "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=Es656u7cEeU"
-            }
-        ]
+        "events": []
     },
     {
         "venue": "Boom Boom Room",
@@ -72,7 +53,14 @@
         "lat": 37.769718170166016,
         "lng": -122.42037963867188,
         "url": "brickandmortarmusic.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Dani Offline",
+                "eventTime": "08:00 PM",
+                "eventPrice": "25$",
+                "eventUrl": "https://www.youtube.com/watch?v=C9tFqe4EGEY"
+            }
+        ]
     },
     {
         "venue": "Cafe Du Nord",
@@ -86,21 +74,33 @@
         "lat": 37.7877844,
         "lng": -122.402534,
         "url": "dawnclub.com",
-        "events": [
-            {
-                "eventName": "Fault Line Trio",
-                "eventTime": "08:00 PM",
-                "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=2te_aaK2h38"
-            }
-        ]
+        "events": []
     },
     {
         "venue": "Great American Music Hall",
         "lat": 37.784759521484375,
         "lng": -122.41883850097656,
         "url": "gamh.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Dalmatia",
+                "eventTime": "07:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=kdDrXfuFb1I"
+            },
+            {
+                "eventName": "Topographies",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=02tPho7w_b4"
+            },
+            {
+                "eventName": "Provoker",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=ixBqdNQCq94"
+            }
+        ]
     },
     {
         "venue": "Keys Jazz Bistro",
@@ -135,14 +135,34 @@
         "lat": 37.79117965698242,
         "lng": -122.4129409790039,
         "url": "www.sfmasonic.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Loathe",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=3khI3vqV0FY"
+            }
+        ]
     },
     {
         "venue": "Rickshaw Stop",
         "lat": 37.776119232177734,
         "lng": -122.42047882080078,
         "url": "rickshawstop.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "EARTH TO EMILY",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=hgHb1sI-yvM"
+            },
+            {
+                "eventName": "ZOLITA",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Xy32_Z3kVms"
+            }
+        ]
     },
     {
         "venue": "SFJAZZ Center",
@@ -156,7 +176,32 @@
         "lat": 37.76055908203125,
         "lng": -122.42118835449219,
         "url": "thechapelsf.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Dazy",
+                "eventTime": "07:00 PM",
+                "eventPrice": "20$",
+                "eventUrl": "https://www.youtube.com/watch?v=t3Duv4v3UkY"
+            },
+            {
+                "eventName": "Shady Nasty",
+                "eventTime": "08:00 PM",
+                "eventPrice": "20$",
+                "eventUrl": "https://www.youtube.com/watch?v=LewYDh9U1Aw"
+            },
+            {
+                "eventName": "Softcult",
+                "eventTime": "09:00 PM",
+                "eventPrice": "20$",
+                "eventUrl": "https://www.youtube.com/watch?v=BbIezWfW1Lc"
+            },
+            {
+                "eventName": "Militarie Gun",
+                "eventTime": "10:00 PM",
+                "eventPrice": "20$",
+                "eventUrl": "https://www.youtube.com/watch?v=sLz4rnkCAM0"
+            }
+        ]
     },
     {
         "venue": "The Fillmore",
@@ -170,35 +215,34 @@
         "lat": 37.77553939819336,
         "lng": -122.43760681152344,
         "url": "theindependentsf.com",
-        "events": [
-            {
-                "eventName": "Die Spitz",
-                "eventTime": "08:00 PM",
-                "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=VB01l-V_vAE"
-            }
-        ]
+        "events": []
     },
     {
         "venue": "The Knockout",
         "lat": 37.7452163,
         "lng": -122.4199723,
         "url": "theknockoutsf.com",
-        "events": [
-            {
-                "eventName": "Krazy for Karaoke",
-                "eventTime": "09:00 PM",
-                "eventPrice": "",
-                "eventUrl": ""
-            }
-        ]
+        "events": []
     },
     {
         "venue": "The Regency Ballroom",
         "lat": 37.7878652,
         "lng": -122.4216065,
         "url": "theregencyballroom.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Will Linley",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=ZDj4GG_xs6g"
+            },
+            {
+                "eventName": "MICO",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=5-qgeIbygSY"
+            }
+        ]
     },
     {
         "venue": "The Riptide",
@@ -226,13 +270,6 @@
         "lat": 37.78266143798828,
         "lng": -122.4101791381836,
         "url": "thewarfieldtheatre.com",
-        "events": [
-            {
-                "eventName": "Joost Klein",
-                "eventTime": "08:00 PM",
-                "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=IiHFnmI8pxg"
-            }
-        ]
+        "events": []
     }
 ]
