@@ -27,7 +27,6 @@ export class Dock {
                 <span class="dock__sub"></span>
             </button>
             <div class="dock__transport">
-                <span class="dock__spacer" aria-hidden="true"></span>
                 <div class="dock__keys">
                 <button class="dock__btn dock__btn--side" type="button" data-act="prev" aria-label="Previous">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14L8 12l9-7z"/><rect x="6" y="5" width="1.6" height="14" rx="0.8"/></svg>
@@ -40,9 +39,6 @@ export class Dock {
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l9-7-9-7z"/><rect x="16.4" y="5" width="1.6" height="14" rx="0.8"/></svg>
                 </button>
                 </div>
-                <button class="dock__live" type="button" aria-label="Show what is happening now">
-                    <i class="dock__live-dot"></i><span>LIVE NOW</span>
-                </button>
             </div>
             <div class="dock__credit">via YouTube</div>
             <div class="dock__player" aria-hidden="true"><div id="yt-host"></div></div>
@@ -58,8 +54,6 @@ export class Dock {
         this.host.querySelector('[data-act="next"]').addEventListener('click', () => this.handlers.onNext?.());
         this.playBtn.addEventListener('click', () => this.handlers.onToggle?.());
         this.host.querySelector('.dock__context').addEventListener('click', () => this.handlers.onInfo?.());
-        this.liveBtn = this.host.querySelector('.dock__live');
-        this.liveBtn.addEventListener('click', () => this.handlers.onLive?.());
 
         // Keep dock gestures off the map underneath.
         if (window.L?.DomEvent) {
@@ -80,12 +74,6 @@ export class Dock {
             this.subEl.textContent = ctx.sub || '';
             this.host.classList.remove('is-swapping');
         }, 90);
-    }
-
-    /** Reflect whether the city is showing the present moment or a scrubbed time. */
-    setLive(isLive) {
-        this.liveBtn.classList.toggle('is-live', !!isLive);
-        this.liveBtn.setAttribute('aria-pressed', String(!!isLive));
     }
 
     setPlaying(playing) {

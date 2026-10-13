@@ -4,7 +4,7 @@
  * This file is wiring only. Each concern lives in its own module:
  *   map viewport + selection  -> modules/map-manager.js
  *   marker language           -> modules/markers.js
- *   city time                 -> modules/city-time.js
+ *   city clock                -> modules/city-time.js
  *   tonight's playlist        -> modules/jukebox.js
  *   the dock's DOM            -> modules/dock.js
  *   bottom sheet / loading    -> modules/ui.js
@@ -39,10 +39,7 @@ class WhatUpSFApp {
         this.venues = await this.fetchVenues();
 
         // City time first: markers need a time before they can be styled.
-        this.cityTime = new CityTime({
-            host: document.getElementById('city-rail'),
-            onChange: () => this.onCityTimeChanged(),
-        });
+        this.cityTime = new CityTime({ onChange: () => this.onCityTimeChanged() });
 
         this.map.loadVenueData(this.venues);
         this.map.setCityTime(this.cityTime.getMinutes());
@@ -60,11 +57,9 @@ class WhatUpSFApp {
                 onNext: () => this.jukebox.next(),
                 onToggle: () => this.jukebox.toggle(),
                 onInfo: () => this.openDetail(),
-                onLive: () => this.cityTime.goToNow(),
             },
         });
         this.dock.setEnabled(this.jukebox.count > 0);
-        this.dock.setLive(this.cityTime.isNow());
 
         // Player is attached but nothing is played: the first audible sound must come from a
         // real tap. No autoplay workarounds.
@@ -110,8 +105,9 @@ class WhatUpSFApp {
                 // …and the nearest act should not immediately pan away from them again.
                 this.pickOpeningTrack(L.latLng(latitude, longitude), { force: true, pan: false });
             },
-            () => {
+            (err) => {
                 // Denied, unavailable, or never answered. Say so quietly instead of pretending.
+                console.warn('Geolocation failed:', err.code, err.message);
                 btn?.classList.remove('is-locating');
                 btn?.classList.add('is-idle');
             },
@@ -179,8 +175,7 @@ class WhatUpSFApp {
     onCityTimeChanged() {
         const minutes = this.cityTime.getMinutes();
         this.map.setCityTime(minutes);
-        this.dock.setLive(this.cityTime.isNow());
-        // The rail changes what the city looks like, never what is playing.
+        // The clock changes what the city looks like, never what is playing.
         const track = this.jukebox?.current;
         if (track) this.dock.setContext(this.contextFor(track));
     }

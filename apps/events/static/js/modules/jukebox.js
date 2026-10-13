@@ -114,9 +114,18 @@ export class Jukebox {
         }
     }
 
+    /**
+     * A random track from somewhere else in the city. Never the same venue as the current
+     * track — hopping venues is the point — unless every remaining track is at that venue.
+     */
     next() {
         if (!this.tracks.length) return;
-        this.select((this.index + 1) % this.tracks.length, { play: this.playing });
+        const here = this.current?.venue;
+        const others = this.tracks.map((t, i) => i).filter((i) => i !== this.index);
+        const elsewhere = others.filter((i) => this.tracks[i].venue !== here);
+        const pool = elsewhere.length ? elsewhere : others;
+        if (!pool.length) return;
+        this.select(pool[Math.floor(Math.random() * pool.length)], { play: this.playing });
     }
 
     /** Walk back through what has actually been listened to, not just index - 1. */

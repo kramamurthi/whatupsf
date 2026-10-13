@@ -5,21 +5,27 @@
 {% block body_class %}page-city{% endblock %}
 
 {% block extra_head %}
+<script>
+    // Browsers refuse geolocation on plain http, and nginx serves the site on both, so the
+    // map upgrades itself. Without this "my location" silently never works.
+    if (location.protocol === 'http:' && !/^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname)) {
+        location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+    }
+</script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
 
 <style>
     /* ============================================================================
        WhatUpSF — citywide
-       Three parts, one instrument: the city window, the time rail down its edge, and
-       the dock beneath it. They share edges and gutters so the composition reads as a
-       single object rather than widgets stacked on a map.
+       Two parts, one instrument: the city window and the dock beneath it. They share
+       edges and gutters so the composition reads as a single object rather than widgets
+       stacked on a map.
        ============================================================================ */
 
     :root {
         --dock-h: 120px;
-        --rail-w: 72px;
         --ink-0: #07090d;   /* deepest, behind everything */
-        --ink-1: #0c1016;   /* dock/rail ground */
+        --ink-1: #0c1016;   /* dock ground */
         --ink-2: #161c25;   /* hairlines */
         --text-0: #eef2f7;
         --text-1: #97a3b4;
@@ -88,7 +94,38 @@
         cursor: pointer;
     }
 
-    .sel-halo { transform-box: fill-box; transform-origin: center; }
+    /* The tap target that sits under each dot. `pointer-events: all` is the whole point:
+       Leaflet's own rule leaves interactive paths on `auto`, which does not hit-test a fill
+       painted at zero opacity, so without this the disc would be invisible to taps as well
+       as to the eye. Selector matches Leaflet's specificity and wins on source order. */
+    .leaflet-pane > svg path.venue-hit {
+        pointer-events: all;
+        cursor: pointer;
+    }
+
+    /* No music tonight: a small red cross instead of a dot. */
+    .venue-x { cursor: pointer; }
+    .venue-x svg { display: block; width: 10px; height: 10px; overflow: visible; }
+    .venue-x path { stroke: #ff4d4d; stroke-width: 2.2; stroke-linecap: round; fill: none; }
+
+    /* The selected venue glows like a beacon: the mark itself gets a light, and a ring keeps
+       radiating out from it. */
+    .venue-mark.is-selected,
+    .venue-x.is-selected svg { animation: beaconGlow 1.8s ease-in-out infinite; }
+    @keyframes beaconGlow {
+        0%, 100% { filter: drop-shadow(0 0 3px #ffb547) drop-shadow(0 0 6px rgba(255,181,71,.6)); }
+        50%      { filter: drop-shadow(0 0 6px #ffb547) drop-shadow(0 0 14px rgba(255,181,71,.85)); }
+    }
+    .sel-beacon {
+        transform-box: fill-box; transform-origin: center;
+        animation: beaconPulse 1.8s ease-out infinite;
+    }
+    @keyframes beaconPulse {
+        from { transform: scale(.5); opacity: .9; }
+        to   { transform: scale(2.6); opacity: 0; }
+    }
+
+    .sel-halo { transform-box: fill-box; transform-origin: center; filter: drop-shadow(0 0 4px rgba(255,181,71,.7)); }
     .sel-halo--in { animation: haloIn .34s cubic-bezier(.2,.8,.3,1); }
     @keyframes haloIn {
         from { transform: scale(.45); opacity: 0; }
@@ -145,74 +182,6 @@
     @keyframes locating { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
     .recenter svg { width: 19px; height: 19px; }
 
-    /* ---- vertical city-time rail --------------------------------------------- */
-
-    .rail {
-        position: absolute; z-index: 620;
-        top: 0; right: 0; bottom: 0;
-        width: var(--rail-w);
-        display: flex; flex-direction: column; align-items: stretch;
-        padding: 16px 0 16px;
-        /* Only the controls capture touch; the gradient is decoration and lets the map be
-           panned right up to the screen edge. Without this the rail quietly stole a 72px
-           strip of the city. */
-        pointer-events: none;
-        -webkit-user-select: none; user-select: none;
-        background: linear-gradient(to left, rgba(7,9,13,.94) 34%, rgba(7,9,13,.6) 70%, rgba(7,9,13,0) 100%);
-    }
-
-    .rail__track {
-        position: relative; flex: 1 1 auto; margin-right: 26px;
-        cursor: grab; outline: none;
-        pointer-events: auto; touch-action: none;
-    }
-    .rail__track.is-dragging { cursor: grabbing; }
-    .rail__track:focus-visible { outline: 1px solid rgba(255,122,69,.6); outline-offset: 6px; }
-
-    .rail__line {
-        position: absolute; top: 0; bottom: 0; right: 0;
-        width: 1px; background: var(--ink-2);
-    }
-
-    /* Labels and the thumb are read-outs, not controls. Leaving them hit-testable let a tick
-       sit on top of the LIVE NOW button and swallow taps meant for it. */
-    .rail__ticks, .rail__tick, .rail__thumb, .rail__chip, .rail__nowmark, .rail__line {
-        pointer-events: none;
-    }
-    .rail__tick { position: absolute; right: 0; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; }
-    .rail__tick i { order: 2; width: 6px; height: 1px; background: #26303c; }
-    .rail__tick b {
-        order: 1; font-size: 9px; font-weight: 600; letter-spacing: .04em;
-        color: #7a8798; white-space: nowrap;
-        text-shadow: 0 0 4px rgba(7,9,13,.95), 0 0 8px rgba(7,9,13,.75);
-    }
-
-    /* Where the real clock sits, distinct from wherever the user has dragged to. */
-    .rail__nowmark {
-        position: absolute; right: -3px; width: 7px; height: 7px; margin-top: -3.5px;
-        border-radius: 50%; background: var(--accent);
-        box-shadow: 0 0 0 3px rgba(255,122,69,.16);
-    }
-
-    .rail__thumb {
-        position: absolute; right: -1px; width: 3px; height: 22px; margin-top: -11px;
-        background: var(--text-0); border-radius: 2px;
-        box-shadow: 0 0 0 1px rgba(7,9,13,.9);
-        transition: top .12s ease-out;
-    }
-    .rail__track.is-dragging .rail__thumb { transition: none; }
-
-    /* Clear of the hour-label column so the current value never hides a tick. */
-    .rail__chip {
-        position: absolute; right: 44px; top: 50%; transform: translateY(-50%);
-        padding: 3px 8px;
-        font-size: 11px; font-weight: 600; letter-spacing: .01em;
-        color: var(--text-0); white-space: nowrap;
-        background: rgba(12,16,22,.94);
-        border: 1px solid var(--ink-2);
-        border-radius: 6px;
-    }
-
     /* ---- dock ---------------------------------------------------------------- */
 
     .dock {
@@ -252,40 +221,12 @@
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
 
-    /* Three columns so the transport stays optically centred while LIVE NOW occupies the
-       space to its right instead of leaving it dead. */
     .dock__transport {
         grid-area: transport;
-        display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+        display: flex; align-items: center; justify-content: center;
         margin-top: 5px;
     }
     .dock__keys { display: flex; align-items: center; justify-content: center; gap: 8px; }
-
-    /* The way back to the present: loud once you have scrubbed away, a quiet status light
-       when the city is already showing now. */
-    .dock__live {
-        grid-column: 3; justify-self: end;
-        position: relative;
-        display: flex; align-items: center; gap: 5px;
-        min-height: 32px; padding: 0 10px;
-        font-size: 9.5px; font-weight: 700; letter-spacing: .09em;
-        white-space: nowrap;
-        border-radius: 999px;
-        cursor: pointer;
-        background: var(--accent);
-        border: 1px solid var(--accent);
-        color: #1a0d06;
-        box-shadow: 0 2px 14px rgba(255,122,69,.35);
-        transition: background .22s ease, color .22s ease, border-color .22s ease, box-shadow .22s ease;
-    }
-    .dock__live::after { content: ''; position: absolute; inset: -7px 0; }
-    .dock__live-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
-    .dock__live.is-live {
-        background: transparent;
-        border-color: rgba(255,122,69,.4);
-        color: var(--accent);
-        box-shadow: none;
-    }
 
     .dock__btn {
         display: grid; place-items: center;
@@ -367,7 +308,7 @@
     /* ---- larger screens ------------------------------------------------------ */
 
     @media (min-width: 768px) {
-        :root { --rail-w: 84px; --dock-h: 116px; --gutter: 26px; }
+        :root { --dock-h: 116px; --gutter: 26px; }
         .dock {
             grid-template-areas: "context transport credit";
             grid-template-columns: 1fr auto 1fr;
@@ -376,7 +317,6 @@
         }
         .dock__transport { margin-top: 0; }
         .dock__credit { text-align: right; margin-top: 0; }
-        .dock__live { font-size: 10px; letter-spacing: .12em; padding: 0 13px; }
         .dock__keys { gap: 14px; }
         .dock__title { font-size: 21px; }
         #event-bottom-sheet { left: 50%; right: auto; width: min(560px, 92vw); transform: translate(-50%, 100%); }
@@ -384,9 +324,11 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .venue-mark, .rail__thumb, .dock__context, .dock__btn,
-        #event-bottom-sheet, .recenter, .dock__live { transition: none !important; }
-        .me-dot, .sel-halo--in, .recenter.is-locating { animation: none !important; }
+        .venue-mark, .dock__context, .dock__btn,
+        #event-bottom-sheet, .recenter { transition: none !important; }
+        .me-dot, .sel-halo--in, .recenter.is-locating,
+        .sel-beacon, .venue-mark.is-selected, .venue-x.is-selected svg { animation: none !important; }
+        .sel-beacon { display: none; }
     }
 </style>
 {% endblock %}
@@ -405,8 +347,6 @@
 
     <div class="citymark">WhatUpSF</div>
 
-    <div id="city-rail" class="rail" aria-label="City time"></div>
-
     <div id="loading-indicator">Tuning in…</div>
 </div>
 
@@ -416,5 +356,5 @@
 
 {% block extra_scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/static/js/map-app.js?v=20260810a"></script>
+<script type="module" src="/static/js/map-app.js?v=20261013a"></script>
 {% endblock %}

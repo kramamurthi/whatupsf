@@ -1,10 +1,11 @@
 /**
  * Marker language for the citywide view.
  *
- * Markers stay secondary to the city until you choose one. There is a single warm accent for
- * "happening now" and cool neutrals for everything else — states are separated by weight, fill
- * and opacity rather than by adding more colours, which leaves room for category or popularity
- * later without redesigning the palette.
+ * Every venue on the map is somewhere you could actually go, so every venue is legible:
+ * magenta means "happening now", the cool blues carry the rest of tonight, and a venue with
+ * no music at all is a small red cross rather than a dot. States are separated by hue, weight,
+ * size and shape rather than by fading the quiet ones out — a marker too dim to see is a venue
+ * the map is hiding from you.
  *
  * Radii are in pixels rather than metres. That is only safe because the citywide view has a
  * fixed zoom; if zoom ever becomes variable again these need to scale.
@@ -16,11 +17,20 @@ import { toCityMinutes } from './city-time.js';
 const ASSUMED_SET_MINUTES = 90;
 
 const INK = {
-    quiet: '#525c6b',
-    upcoming: '#9db2cd',
-    live: '#ff7a45',
-    selectedCore: '#fff1e8',
+    // Deliberately tinted rather than grey. The basemap is desaturated near-black, so a grey
+    // dot on it has almost no chroma to separate it from a street or a building footprint.
+    quiet: '#7d93b3',
+    past: '#8fa8cc',
+    upcoming: '#6cb6ff',
+    live: '#ff2bd6',
 };
+
+// The selection beacon. Kept off the live magenta so "selected" never reads as "live".
+export const SELECTED = '#ffb547';
+
+// The visible dot stays small so the city reads as a city, but a 5px dot is nowhere near a
+// usable touch target. Taps are carried by a transparent disc of this radius underneath it.
+export const HIT_RADIUS = 14;
 
 /** Parse publish.json's "8:00 PM" into minutes since midnight, or null. */
 export function parseClockToMinutes(text) {
@@ -89,6 +99,9 @@ export function pickEvent(venue, cityMinutes) {
 export class MarkerFactory {
     /** A venue marker. Style is applied separately so city-time changes never rebuild layers. */
     create(venue, pane) {
+        // No music tonight is fixed for the night, not a function of the clock, so the shape
+        // can be decided once here: a red cross instead of a dot.
+        if (!timeline(venue).length) return this.createCross(venue, pane);
         const marker = L.circleMarker([venue.lat, venue.lng], {
             pane,
             className: 'venue-mark',
@@ -100,36 +113,83 @@ export class MarkerFactory {
         return marker;
     }
 
+    /** A small red X for a venue with nothing on tonight. Not a path, so it has no setStyle. */
+    createCross(venue, pane) {
+        const marker = L.marker([venue.lat, venue.lng], {
+            pane,
+            icon: L.divIcon({
+                className: 'venue-x',
+                html: '<svg viewBox="0 0 10 10"><path d="M2 2L8 8M8 2L2 8"/></svg>',
+                iconSize: [10, 10],
+                iconAnchor: [5, 5],
+            }),
+            keyboard: false,
+            bubblingMouseEvents: false,
+        });
+        marker.venueData = venue;
+        marker.isSelected = false;
+        marker.isCross = true;
+        return marker;
+    }
+
+    /**
+     * The tap target for a venue: an invisible disc wide enough for a fingertip, so the
+     * visible dot can stay small without becoming unhittable on a phone.
+     *
+     * It is transparent rather than absent because Leaflet hit-tests the painted shape; the
+     * `.venue-hit` rule in the page CSS forces `pointer-events` back on for a zero-opacity
+     * fill, which is the part browsers would otherwise skip.
+     */
+    createHitArea(venue, pane) {
+        const hit = L.circleMarker([venue.lat, venue.lng], {
+            pane,
+            className: 'venue-hit',
+            radius: HIT_RADIUS,
+            stroke: false,
+            fillOpacity: 0,
+            interactive: true,
+            bubblingMouseEvents: false,
+        });
+        hit.venueData = venue;
+        return hit;
+    }
+
     /**
      * Paint a marker for its state. Kept as pure style updates on an existing layer so that
      * scrubbing time animates rather than tearing markers down and rebuilding them.
      */
     applyState(marker, state) {
         marker.markerState = state;
+        const el = marker.getElement();
+        if (el) el.classList.toggle('is-selected', !!marker.isSelected);
+        if (marker.isCross) return;
         if (marker.isSelected) {
             // Deliberately the loudest thing on the map: a solid white core with a hard accent
-            // edge. The earlier soft wash read as just another live venue.
+            // edge, glowing via the `.is-selected` rule in the page CSS.
             marker.setStyle({
-                radius: 6,
-                color: INK.live,
-                weight: 2.6,
+                radius: 7,
+                color: SELECTED,
+                weight: 2.8,
                 opacity: 1,
                 fillColor: '#ffffff',
                 fillOpacity: 1,
             });
             return;
         }
+        // Each state is a solid, filled dot. Size and hue carry the difference; opacity is
+        // only used to soften what is already over, never to make a venue hard to find.
         const style = {
-            live: { radius: 4, color: INK.live, weight: 3.5, opacity: 0.26, fillColor: INK.live, fillOpacity: 1 },
-            upcoming: { radius: 4, color: INK.upcoming, weight: 1.3, opacity: 0.9, fillColor: INK.upcoming, fillOpacity: 0 },
-            past: { radius: 3, color: INK.upcoming, weight: 1, opacity: 0.45, fillColor: INK.upcoming, fillOpacity: 0 },
-            quiet: { radius: 2.5, color: INK.quiet, weight: 0, opacity: 0, fillColor: INK.quiet, fillOpacity: 0.6 },
+            live: { radius: 5.5, color: INK.live, weight: 3.5, opacity: 0.32, fillColor: INK.live, fillOpacity: 1 },
+            upcoming: { radius: 5, color: INK.upcoming, weight: 1.6, opacity: 1, fillColor: INK.upcoming, fillOpacity: 0.92 },
+            past: { radius: 4, color: INK.past, weight: 1.4, opacity: 0.95, fillColor: INK.past, fillOpacity: 0.75 },
+            quiet: { radius: 3.5, color: INK.quiet, weight: 1.3, opacity: 0.95, fillColor: INK.quiet, fillOpacity: 0.8 },
         }[state] || {};
         marker.setStyle(style);
     }
 
     setSelected(marker, selected) {
         marker.isSelected = !!selected;
+        if (marker.isCross) marker.setZIndexOffset(selected ? 1000 : 0);
         // Stacking is handled with bringToFront() within the events pane rather than moving the
         // path between panes — Leaflet owns that DOM and reparenting it fights redraws.
         this.applyState(marker, marker.markerState || 'quiet');

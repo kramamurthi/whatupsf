@@ -6,7 +6,7 @@
  * than the frame jumping around the city. Nothing here is allowed to change zoom — not
  * selection, not recentring, not the jukebox.
  */
-import { MarkerFactory, venueState } from './markers.js';
+import { MarkerFactory, venueState, SELECTED } from './markers.js';
 
 // ~9.5 m/px at San Francisco's latitude, so a portrait phone frames roughly a third of the
 // city across. Fractional zoom needs zoomSnap: 0; it downscales z14 tiles, which stays crisp.
@@ -24,6 +24,7 @@ export class MapManager {
         this.map = null;
         this.markerFactory = new MarkerFactory();
         this.markers = [];
+        this.hitAreas = [];
         this.selected = null;
         this.cityMinutes = null;
         this.userMarker = null;
@@ -54,9 +55,12 @@ export class MapManager {
         });
 
         // Layer order, declared up front so a future atmospheric layer can be inserted without
-        // touching event rendering: basemap < fog < events < selection < interface.
+        // touching event rendering: basemap < fog < taps < events < selection < interface.
         this.map.createPane('fogPane').style.zIndex = 350;      // reserved, empty for now
         this.map.getPane('fogPane').style.pointerEvents = 'none';
+        // Every tap target lives together beneath every dot. Interleaving them would let one
+        // venue's target sit on top of a neighbour's dot and swallow taps meant for it.
+        this.map.createPane('hitPane').style.zIndex = 390;
         this.map.createPane('eventsPane').style.zIndex = 400;
         this.map.createPane('selectPane').style.zIndex = 450;
 
@@ -82,17 +86,25 @@ export class MapManager {
 
     loadVenueData(venues) {
         this.venues = venues || [];
-        this.markers = this.venues
-            .filter((v) => v.lat != null && v.lng != null)
-            .map((venue) => {
-                const marker = this.markerFactory.create(venue, 'eventsPane');
-                marker.on('click', (e) => {
-                    L.DomEvent.stopPropagation(e);
-                    this.selectMarker(marker);
-                });
-                marker.addTo(this.map);
-                return marker;
-            });
+        const plotted = this.venues.filter((v) => v.lat != null && v.lng != null);
+
+        // Targets first, as a whole layer, then the dots on top of them.
+        this.hitAreas = plotted.map((venue) => this.markerFactory.createHitArea(venue, 'hitPane').addTo(this.map));
+        this.markers = plotted.map((venue) => this.markerFactory.create(venue, 'eventsPane').addTo(this.map));
+
+        this.markers.forEach((marker, i) => {
+            const hit = this.hitAreas[i];
+            marker.hitArea = hit;
+            // Both the dot and its target select: a precise click lands on the dot, a
+            // fingertip lands on the disc, and either way the same venue is chosen.
+            const select = (e) => {
+                L.DomEvent.stopPropagation(e);
+                this.selectMarker(marker);
+            };
+            marker.on('click', select);
+            hit.on('click', select);
+        });
+
         if (this.cityMinutes !== null) this.setCityTime(this.cityMinutes);
     }
 
@@ -123,33 +135,45 @@ export class MapManager {
         }
         this.selected = marker;
         this.markerFactory.setSelected(marker, true);
-        marker.bringToFront();
+        if (marker.bringToFront) marker.bringToFront();
         this.drawSelectionHalo(marker.getLatLng());
         if (pan) this.panIntoView(marker.getLatLng());
         if (!silent) this.onSelect(marker.venueData);
     }
 
     /**
-     * A ring around the selected venue, in its own pane above every other marker.
-     * Restyling the dot alone was not enough to find at a glance on a busy map — the ring
-     * gives the selection a footprint. Unfilled, so the dot inside stays legible.
+     * A beacon on the selected venue, in its own pane above every other marker: a steady
+     * glowing ring plus a pulse that keeps radiating out of it (animated by `.sel-beacon` in
+     * the page CSS). Restyling the dot alone was not enough to find at a glance on a busy map.
+     * Unfilled, so the venue mark inside stays legible.
      */
     drawSelectionHalo(latlng) {
         if (!this.selectionHalo) {
+            this.selectionBeacon = L.circleMarker(latlng, {
+                pane: 'selectPane',
+                className: 'sel-beacon',
+                radius: 14,
+                color: SELECTED,
+                weight: 2,
+                fill: false,
+                interactive: false,
+            }).addTo(this.map);
             this.selectionHalo = L.circleMarker(latlng, {
                 pane: 'selectPane',
                 className: 'sel-halo',
                 radius: 14,
-                color: '#ff7a45',
-                weight: 1.6,
+                color: SELECTED,
+                weight: 1.8,
                 opacity: 0.95,
-                fillColor: '#ff7a45',
-                fillOpacity: 0.07,
+                fillColor: SELECTED,
+                fillOpacity: 0.1,
                 interactive: false,
             }).addTo(this.map);
         } else {
-            this.selectionHalo.setLatLng(latlng);
-            if (!this.map.hasLayer(this.selectionHalo)) this.selectionHalo.addTo(this.map);
+            for (const layer of [this.selectionBeacon, this.selectionHalo]) {
+                layer.setLatLng(latlng);
+                if (!this.map.hasLayer(layer)) layer.addTo(this.map);
+            }
         }
         // Restart the entry animation on each new selection.
         const el = this.selectionHalo._path;
@@ -170,8 +194,8 @@ export class MapManager {
         if (!this.selected) return;
         this.markerFactory.setSelected(this.selected, false);
         this.selected = null;
-        if (this.selectionHalo && this.map.hasLayer(this.selectionHalo)) {
-            this.map.removeLayer(this.selectionHalo);
+        for (const layer of [this.selectionBeacon, this.selectionHalo]) {
+            if (layer && this.map.hasLayer(layer)) this.map.removeLayer(layer);
         }
     }
 
@@ -182,7 +206,7 @@ export class MapManager {
      * as needed. Recentring on every selection would make the map feel like it was yanking
      * itself around; this leaves the composition alone when the venue is already visible.
      */
-    panIntoView(latlng, padding = { top: 40, right: 76, bottom: 40, left: 28 }) {
+    panIntoView(latlng, padding = { top: 40, right: 32, bottom: 40, left: 28 }) {
         const pt = this.map.latLngToContainerPoint(latlng);
         const size = this.map.getSize();
         const right = size.x - padding.right;
