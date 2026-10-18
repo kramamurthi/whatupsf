@@ -9,6 +9,9 @@
  *
  * Radii are in pixels rather than metres. That is only safe because the citywide view has a
  * fixed zoom; if zoom ever becomes variable again these need to scale.
+ *
+ * Far from the focus (foveation.js) a marker keeps its hue but drops to a small pip without
+ * its halo, and a dark venue's cross is not drawn at all: still findable, just quieter.
  */
 import { toCityMinutes } from './city-time.js';
 
@@ -27,6 +30,10 @@ const INK = {
 
 // The selection beacon. Kept off the live magenta so "selected" never reads as "live".
 export const SELECTED = '#ffb547';
+
+// Out at the edge of the view, a dot is drawn this much smaller, and never smaller than EDGE_MIN.
+const EDGE_SCALE = 0.55;
+const EDGE_MIN = 2;
 
 // The visible dot stays small so the city reads as a city, but a 5px dot is nowhere near a
 // usable touch target. Taps are carried by a transparent disc of this radius underneath it.
@@ -161,7 +168,10 @@ export class MarkerFactory {
     applyState(marker, state) {
         marker.markerState = state;
         const el = marker.getElement();
-        if (el) el.classList.toggle('is-selected', !!marker.isSelected);
+        if (el) {
+            el.classList.toggle('is-selected', !!marker.isSelected);
+            el.classList.toggle('is-far', marker.detail === 'edge' && !marker.isSelected);
+        }
         if (marker.isCross) return;
         if (marker.isSelected) {
             // Deliberately the loudest thing on the map: a solid white core with a hard accent
@@ -184,7 +194,17 @@ export class MarkerFactory {
             past: { radius: 4, color: INK.past, weight: 1.4, opacity: 0.95, fillColor: INK.past, fillOpacity: 0.75 },
             quiet: { radius: 3.5, color: INK.quiet, weight: 1.3, opacity: 0.95, fillColor: INK.quiet, fillOpacity: 0.8 },
         }[state] || {};
+        if (marker.detail === 'edge') {
+            style.radius = Math.max(EDGE_MIN, style.radius * EDGE_SCALE);
+            style.weight = 0;
+        }
         marker.setStyle(style);
+    }
+
+    /** How much detail a marker gets: 'fovea' | 'middle' | 'edge' (see foveation.js). */
+    setDetail(marker, detail) {
+        marker.detail = detail;
+        this.applyState(marker, marker.markerState || 'quiet');
     }
 
     setSelected(marker, selected) {

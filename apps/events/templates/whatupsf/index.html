@@ -108,6 +108,31 @@
     .venue-x svg { display: block; width: 10px; height: 10px; overflow: visible; }
     .venue-x path { stroke: #ff4d4d; stroke-width: 2.2; stroke-linecap: round; fill: none; }
 
+    /* Foveation: far from the focus a dark venue's cross is not drawn (markers.js, foveation.js). */
+    .venue-x { transition: opacity .28s ease; }
+    .venue-x.is-far { opacity: 0; pointer-events: none; }
+
+    /* Labels on the venues in the fovea: who, then when and where. Never take a tap. */
+    .fov-label { pointer-events: none; }
+    .fov-label__box {
+        position: absolute; top: 0; transform: translateY(-50%);
+        white-space: nowrap;
+        padding: 3px 7px 3px 6px;
+        background: rgba(7,9,13,.78);
+        border-left: 2px solid var(--fov-ink, #6cb6ff);
+        font: 500 10px/1.35 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        letter-spacing: .04em;
+        color: #c9d4e3;
+        opacity: 0; transition: opacity .3s ease;
+    }
+    .fov-label--left .fov-label__box { border-left: 0; border-right: 2px solid var(--fov-ink, #6cb6ff); text-align: right; }
+    .fov-label.is-on .fov-label__box { opacity: 1; }
+    .fov-label__box b { display: block; font-weight: 700; color: #eef3fa; font-size: 11px; }
+    .fov-label__box span { display: block; opacity: .75; }
+    .fov-label--live { --fov-ink: #ff2bd6; }
+    .fov-label--upcoming { --fov-ink: #6cb6ff; }
+    .fov-label--past { --fov-ink: #8fa8cc; }
+
     /* The selected venue glows like a beacon: the mark itself gets a light, and a ring keeps
        radiating out from it. */
     .venue-mark.is-selected,
@@ -402,7 +427,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .venue-mark, .dock__context, .dock__btn,
+        .venue-mark, .dock__context, .dock__btn, .venue-x, .fov-label__box,
         #event-bottom-sheet, .recenter { transition: none !important; }
         .me-dot, .sel-halo--in, .recenter.is-locating,
         .sel-beacon, .venue-mark.is-selected, .venue-x.is-selected svg,
@@ -435,5 +460,5 @@
 
 {% block extra_scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/static/js/map-app.js?v=20261017d"></script>
+<script type="module" src="/static/js/map-app.js?v=20261018a"></script>
 {% endblock %}

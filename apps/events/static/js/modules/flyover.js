@@ -28,6 +28,9 @@
  * Leaflet's zoom is never touched. The landing re-centres the (hidden) map on the
  * destination with the same fixed zoom it already has; the 3D camera does all the scaling.
  *
+ * On the map, the wireframe is foveated (foveation.js): fully drawn around the focus, gone by
+ * the edge of the view. Flights see it whole.
+ *
  * Three.js and the city data are loaded lazily after the map is already usable. If either
  * fails, or WebGL is missing, the app behaves exactly as it did without this module.
  */
@@ -100,10 +103,12 @@ const VERTEX = `
     uniform float uTerrain;
     uniform vec3 uUnit;
     varying float vDepth;
+    varying vec2 vXY;
     void main() {
         vec3 p = vec3(position.xy * uUnit.xy, (position.z + base * uTerrain) * uUnit.z);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vDepth = -mv.z;
+        vXY = p.xy;
         gl_Position = projectionMatrix * mv;
     }
 `;
@@ -112,9 +117,14 @@ const FRAGMENT = `
     uniform float uOpacity;
     uniform float uFogNear;
     uniform float uFogFar;
+    uniform vec2 uFocus;
+    uniform vec2 uFovea;      // fully drawn inside x metres of the focus, gone beyond y
+    uniform float uFoveate;   // 0 = drawn evenly, 1 = foveated
     varying float vDepth;
+    varying vec2 vXY;
     void main() {
         float fade = 1.0 - smoothstep(uFogNear, uFogFar, vDepth);
+        fade *= 1.0 - uFoveate * smoothstep(uFovea.x, uFovea.y, distance(vXY, uFocus));
         gl_FragColor = vec4(uColor, uOpacity * fade);
     }
 `;
@@ -186,11 +196,15 @@ export class Flyover {
             uTerrain: { value: 0 },
             uFogNear: { value: 1e9 },
             uFogFar: { value: 2e9 },
+            uFocus: { value: new THREE.Vector2(0, 0) },
+            uFovea: { value: new THREE.Vector2(1e8, 2e8) },
         };
+        // Only the city itself is foveated; the route, beacons and seabed are drawn evenly.
+        this.foveate = { value: 1 };
         const quantised = new THREE.Vector3(city.coordUnit, city.coordUnit, city.heightUnit);
         this.materials = {
-            grid: this.material(PHOSPHOR, quantised),
-            buildings: this.material(PHOSPHOR, quantised),
+            grid: this.material(PHOSPHOR, quantised, this.foveate),
+            buildings: this.material(PHOSPHOR, quantised, this.foveate),
             route: this.material(ROUTE, new THREE.Vector3(1, 1, 1)),
             beacon: this.material(SELECTED, new THREE.Vector3(1, 1, 1)),
             origin: this.material(PHOSPHOR, new THREE.Vector3(1, 1, 1)),
@@ -259,11 +273,12 @@ export class Flyover {
         requestAnimationFrame(() => this.canvas.classList.add('is-in'));
     }
 
-    material(color, unit) {
+    material(color, unit, foveate = { value: 0 }) {
         const T = this.THREE;
         return new T.ShaderMaterial({
             uniforms: {
                 ...this.shared,
+                uFoveate: foveate,
                 uUnit: { value: unit },
                 uColor: { value: new T.Color(color) },
                 uOpacity: { value: 0 },
@@ -296,6 +311,19 @@ export class Flyover {
         // it, it would just be a pole through the marquee.
         this.materials.beacon.uniforms.uOpacity.value *= this.beaconFade;
         this.shared.uTerrain.value = this.mix;
+        // Foveation is for reading the map; a flight sees the whole city.
+        this.foveate.value = 1 - this.mix;
+    }
+
+    /**
+     * Where the map's focus is, from foveation.js: radii in metres, inside which the city is
+     * fully drawn and beyond which it is gone. Redraws if asked (a pan redraws anyway).
+     */
+    setFocus({ lat, lng, inner, outer }, redraw = true) {
+        if (!this.ready) return;
+        this.shared.uFocus.value.set(...toLocal(lat, lng));
+        this.shared.uFovea.value.set(inner, outer);
+        if (redraw) this.renderOverview();
     }
 
     // --- overview ---------------------------------------------------------------

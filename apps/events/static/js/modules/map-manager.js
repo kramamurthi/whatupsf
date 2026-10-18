@@ -7,6 +7,7 @@
  * selection, not recentring, not the jukebox.
  */
 import { MarkerFactory, venueState, SELECTED } from './markers.js';
+import { Foveation } from './foveation.js';
 
 // ~9.5 m/px at San Francisco's latitude, so a portrait phone frames roughly a third of the
 // city across. Fractional zoom needs zoomSnap: 0; it downscales z14 tiles, which stays crisp.
@@ -33,6 +34,7 @@ export class MapManager {
         this.routeLine = null;
         this.routeDest = null;
         this.onSelect = () => {};
+        this.foveation = new Foveation(this);
     }
 
     initialize() {
@@ -118,6 +120,7 @@ export class MapManager {
         });
 
         if (this.cityMinutes !== null) this.setCityTime(this.cityMinutes);
+        this.foveation.attach();
     }
 
     /** Restyle every marker for a city time. Never touches the viewport. */
@@ -126,6 +129,8 @@ export class MapManager {
         for (const marker of this.markers) {
             this.markerFactory.applyState(marker, venueState(marker.venueData, cityMinutes));
         }
+        // What is on changes what is worth labelling.
+        if (this.foveation.target) this.foveation.update();
     }
 
     markerForVenue(venueName) {
@@ -152,6 +157,7 @@ export class MapManager {
         if (marker.bringToFront) marker.bringToFront();
         this.drawSelectionHalo(marker.getLatLng());
         if (pan) this.panIntoView(marker.getLatLng());
+        this.foveation.update();
         if (!silent) this.onSelect(marker.venueData);
     }
 
@@ -212,6 +218,7 @@ export class MapManager {
         for (const layer of [this.selectionBeacon, this.selectionHalo]) {
             if (layer && this.map.hasLayer(layer)) this.map.removeLayer(layer);
         }
+        this.foveation.update();
     }
 
     // --- route ------------------------------------------------------------------
@@ -284,12 +291,12 @@ export class MapManager {
         el.style.visibility = opacity <= 0 ? 'hidden' : '';
     }
 
-    /** Show where the user is, and remember it for recentring and distance ranking. */
     /** Is this point in the city the map covers (not Oakland, not a laptop's IP guess)? */
     inCity(latlng) {
         return SF_BOUNDS.contains(latlng);
     }
 
+    /** Show where the user is, and remember it for recentring and distance ranking. */
     setUserPosition(lat, lng, accuracy) {
         const latlng = L.latLng(lat, lng);
         this.userPosition = latlng;

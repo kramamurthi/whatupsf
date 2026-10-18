@@ -104,7 +104,11 @@ class WhatUpSFApp {
         // allowed to fail.
         if (Flyover.supported()) {
             this.flyover = new Flyover({ mapManager: this.map, host: document.querySelector('.city'), stadiaKey: STADIA_KEY });
-            this.flyoverLoading = this.flyover.init().catch((err) => {
+            this.flyoverLoading = this.flyover.init().then(() => {
+                // The wireframe is drawn densest where the map's focus is.
+                this.map.foveation.onFocus = (focus, redraw) => this.flyover?.setFocus(focus, redraw);
+                this.map.foveation.update();
+            }).catch((err) => {
                 console.warn('Flyover unavailable:', err);
                 this.flyover = null;
             });
