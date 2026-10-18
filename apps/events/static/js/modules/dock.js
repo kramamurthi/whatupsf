@@ -81,6 +81,11 @@ export class Dock {
         this.playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     }
 
+    /** Draw the eye to play, until it has been pressed once. */
+    setCue(on) {
+        this.host.classList.toggle('is-cued', !!on);
+    }
+
     setEnabled(enabled) {
         this.host.classList.toggle('is-empty', !enabled);
         this.host.querySelectorAll('.dock__btn').forEach((b) => { b.disabled = !enabled; });

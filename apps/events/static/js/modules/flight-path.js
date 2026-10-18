@@ -156,16 +156,41 @@ export class FlightPath {
      * How fast to fly, as a time ↔ distance table up to `endS`: accelerate out of the hold,
      * cruise, and brake to `endSpeed` so the arrival can pick up without a jolt. Short trips
      * never reach cruise and simply peak in the middle.
+     *
+     * Cruise scales with the music: `tempo` is the incoming song's BPM, against 120 as the
+     * reference, so a 90 BPM ballad drifts across the city and a 170 BPM punk song tears.
+     *
+     * `seconds`, if given, overrides all that: acceleration and cruise are scaled together
+     * until the run takes exactly that long, whatever the distance. The start and end speeds
+     * stay put, so the hand-offs either side are unchanged.
      */
-    timeline(endS, { accel = 55, startSpeed = 15, endSpeed = 22 } = {}) {
-        const cruise = Math.max(70, Math.min(220, endS / 7));
-        const speed = (s) => Math.min(cruise,
-            Math.sqrt(startSpeed * startSpeed + 2 * accel * s),
-            Math.sqrt(endSpeed * endSpeed + 2 * accel * Math.max(0, endS - s)));
+    timeline(endS, { accel = 55, startSpeed = 15, endSpeed = 22, tempo = 120, seconds = null } = {}) {
+        const base = Math.max(70, Math.min(220, endS / 7));
         const n = Math.max(2, Math.ceil(endS / STEP_M) + 1);
         const ds = endS / (n - 1);
-        const times = new Float64Array(n);
-        for (let i = 1; i < n; i++) times[i] = times[i - 1] + ds / speed((i - 0.5) * ds);
+        const build = (cruise, acc) => {
+            const speed = (s) => Math.min(cruise,
+                Math.sqrt(startSpeed * startSpeed + 2 * acc * s),
+                Math.sqrt(endSpeed * endSpeed + 2 * acc * Math.max(0, endS - s)));
+            const times = new Float64Array(n);
+            for (let i = 1; i < n; i++) times[i] = times[i - 1] + ds / speed((i - 0.5) * ds);
+            return times;
+        };
+
+        let times;
+        if (seconds) {
+            // Duration falls monotonically as k rises, so bisect on it (in log space).
+            let lo = Math.log(0.02);
+            let hi = Math.log(60);
+            for (let it = 0; it < 40; it++) {
+                const mid = (lo + hi) / 2;
+                const k = Math.exp(mid);
+                times = build(base * k, accel * k);
+                if (times[n - 1] > seconds) lo = mid; else hi = mid;
+            }
+        } else {
+            times = build(Math.max(55, Math.min(290, (base * tempo) / 120)), accel);
+        }
         return {
             duration: times[n - 1],
             endSpeed,

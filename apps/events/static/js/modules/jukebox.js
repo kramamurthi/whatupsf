@@ -7,6 +7,10 @@
  *
  * Playback runs through YouTube's IFrame Player API so the transport controls in the dock are
  * real. The player element itself is kept out of the visual design.
+ *
+ * There are two players, so one song can crossfade into the next (see crossfadeTo). Only the
+ * active one speaks for the jukebox: its state drives play/pause and auto-advance, while the
+ * other is either silent or fading out.
  */
 
 const YT_ID = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
@@ -55,6 +59,7 @@ export class Jukebox {
                     lat: venue.lat,
                     lng: venue.lng,
                     venueUrl: venue.url,
+                    bpm: event.eventBpm || null,
                     event,
                 });
             }
@@ -62,10 +67,20 @@ export class Jukebox {
 
         this.index = -1;
         this.history = [];
-        this.player = null;
-        this.playerReady = false;
+        this.players = [null, null];
+        this.ready = [false, false];
+        this.active = 0;
+        this.fade = null;
         this.playing = false;
         this.pendingPlay = false;
+    }
+
+    get player() {
+        return this.players[this.active];
+    }
+
+    get playerReady() {
+        return this.ready[this.active];
     }
 
     get count() {
@@ -101,6 +116,7 @@ export class Jukebox {
     /** Select a track without starting playback (respects autoplay policy). */
     select(index, { play = false } = {}) {
         if (index < 0 || index >= this.tracks.length) return;
+        this.fade?.finish();
         if (this.index !== -1 && this.index !== index) this.history.push(this.index);
         this.index = index;
         this.onChange(this.current);
@@ -117,19 +133,24 @@ export class Jukebox {
     /**
      * A random track from somewhere else in the city. Never the same venue as the current
      * track — hopping venues is the point — unless every remaining track is at that venue.
+     * With `crossfade`, returns the fade controller from crossfadeTo (or null).
      */
-    next() {
+    next({ crossfade = false } = {}) {
         if (!this.tracks.length) return;
         const here = this.current?.venue;
         const others = this.tracks.map((t, i) => i).filter((i) => i !== this.index);
         const elsewhere = others.filter((i) => this.tracks[i].venue !== here);
         const pool = elsewhere.length ? elsewhere : others;
-        if (!pool.length) return;
-        this.select(pool[Math.floor(Math.random() * pool.length)], { play: this.playing });
+        if (!pool.length) return null;
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        if (crossfade) return this.crossfadeTo(pick);
+        this.select(pick, { play: this.playing });
+        return null;
     }
 
     /** Walk back through what has actually been listened to, not just index - 1. */
     previous() {
+        this.fade?.finish();
         if (!this.history.length) {
             if (this.tracks.length) {
                 const back = (this.index - 1 + this.tracks.length) % this.tracks.length;
@@ -144,11 +165,57 @@ export class Jukebox {
         this._load(this.playing);
     }
 
+    /**
+     * Select a track and, if music is playing, bring it in over the current one on the other
+     * player instead of cutting. Returns a fade controller — `set(m)` with m from 0 (all old)
+     * to 1 (all new), `finish()` to jump to the end — or null when it simply cut (nothing
+     * was playing, or the second player is not ready).
+     */
+    crossfadeTo(index) {
+        const other = 1 - this.active;
+        if (!this.playing || !this.ready[other] || index < 0 || index >= this.tracks.length) {
+            this.select(index, { play: this.playing });
+            return null;
+        }
+        this.fade?.finish();
+        if (this.index !== -1 && this.index !== index) this.history.push(this.index);
+        this.index = index;
+        const outgoing = this.players[this.active];
+        const incoming = this.players[other];
+        incoming.setVolume(0);
+        incoming.loadVideoById(this.current.videoId);
+        // The incoming player is the jukebox's voice from now on; the outgoing one just fades.
+        this.active = other;
+        this.onChange(this.current);
+
+        const fade = {
+            done: false,
+            set: (m) => {
+                if (fade.done) return;
+                m = Math.max(0, Math.min(1, m));
+                // Equal-power, so the middle of the mix does not dip in loudness.
+                outgoing.setVolume(Math.round(100 * Math.cos((m * Math.PI) / 2)));
+                incoming.setVolume(Math.round(100 * Math.sin((m * Math.PI) / 2)));
+                if (m >= 1) {
+                    fade.done = true;
+                    outgoing.stopVideo();
+                    outgoing.setVolume(100);
+                    if (this.fade === fade) this.fade = null;
+                }
+            },
+            finish: () => fade.set(1),
+        };
+        fade.set(0);
+        this.fade = fade;
+        return fade;
+    }
+
     toggle() {
         if (!this.playerReady || !this.current) {
             this.pendingPlay = true;
             return;
         }
+        this.fade?.finish();
         if (this.playing) this.player.pauseVideo();
         else this.player.playVideo();
     }
@@ -163,37 +230,45 @@ export class Jukebox {
     }
 
     /**
-     * Boot the YouTube IFrame API and build the player into `host`.
-     * Resolves once the player reports ready.
+     * Boot the YouTube IFrame API and build both players, the first into `host` and the second
+     * beside it. Resolves once the first reports ready; the second only matters for
+     * crossfades and joins when it is ready.
      */
     attach(host) {
         return new Promise((resolve) => {
+            const spare = document.createElement('div');
+            host.parentNode.appendChild(spare);
             const build = () => {
-                this.player = new YT.Player(host, {
-                    height: '180',
-                    width: '320',
-                    playerVars: { controls: 0, disablekb: 1, modestbranding: 1, rel: 0, playsinline: 1 },
-                    events: {
-                        onReady: () => {
-                            this.playerReady = true;
-                            if (this.current) this._load(this.pendingPlay);
-                            if (this.pendingPlay) this.pendingPlay = false;
-                            resolve(this);
+                [host, spare].forEach((el, i) => {
+                    this.players[i] = new YT.Player(el, {
+                        height: '180',
+                        width: '320',
+                        playerVars: { controls: 0, disablekb: 1, modestbranding: 1, rel: 0, playsinline: 1 },
+                        events: {
+                            onReady: () => {
+                                this.ready[i] = true;
+                                if (i !== this.active) return;
+                                if (this.current) this._load(this.pendingPlay);
+                                if (this.pendingPlay) this.pendingPlay = false;
+                                resolve(this);
+                            },
+                            onStateChange: (e) => {
+                                // A fading-out player has no say in what the jukebox is doing.
+                                if (i !== this.active) return;
+                                const playing = e.data === YT.PlayerState.PLAYING;
+                                if (playing !== this.playing) {
+                                    this.playing = playing;
+                                    this.onPlayState(playing);
+                                }
+                                // Roll on when a track finishes, so the city keeps going.
+                                if (e.data === YT.PlayerState.ENDED) this.next();
+                            },
+                            onError: () => {
+                                // A pulled or region-blocked video should not dead-end the jukebox.
+                                if (i === this.active && this.tracks.length > 1) this.next();
+                            },
                         },
-                        onStateChange: (e) => {
-                            const playing = e.data === YT.PlayerState.PLAYING;
-                            if (playing !== this.playing) {
-                                this.playing = playing;
-                                this.onPlayState(playing);
-                            }
-                            // Roll on when a track finishes, so the city keeps going.
-                            if (e.data === YT.PlayerState.ENDED) this.next();
-                        },
-                        onError: () => {
-                            // A pulled or region-blocked video should not dead-end the jukebox.
-                            if (this.tracks.length > 1) this.next();
-                        },
-                    },
+                    });
                 });
             };
 

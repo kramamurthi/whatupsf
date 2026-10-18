@@ -4,42 +4,104 @@
         "lat": 37.7876349,
         "lng": -122.409843,
         "url": "augusthallsf.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Akeem Ali",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=a9o5Q1QljeQ",
+                "eventBpm": 92
+            }
+        ]
     },
     {
         "venue": "Bill Graham Civic Auditorium",
         "lat": 37.7785085,
         "lng": -122.4173998,
         "url": "billgrahamcivic.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Sara Bareilles",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=QUQsqBqxoR4",
+                "eventBpm": 92
+            }
+        ]
     },
     {
         "venue": "Bimbo's 365 Club",
         "lat": 37.8038834,
         "lng": -122.4156976,
         "url": "bimbos365club.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Lealani",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=o4ofOEiIqhY",
+                "eventBpm": 92
+            },
+            {
+                "eventName": "Lewis OfMan",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=dJY6Is0ewq0",
+                "eventBpm": 118
+            }
+        ]
     },
     {
         "venue": "Black Cat Jazz Supper Club",
         "lat": 37.7838268,
         "lng": -122.4144255,
         "url": "blackcatsf.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "JOE BLOCK QUINTET",
+                "eventTime": "07:00 PM",
+                "eventPrice": "20$",
+                "eventUrl": "https://www.youtube.com/watch?v=7kxNEP9tGxc",
+                "eventBpm": 132
+            }
+        ]
     },
     {
         "venue": "Blondie's",
         "lat": 37.76421748637254,
         "lng": -122.42209381096488,
         "url": "blondiesbarsf.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Happy Hour",
+                "eventTime": "02:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=8UQu8VAmIbg",
+                "eventBpm": 124
+            },
+            {
+                "eventName": "DJ Precise",
+                "eventTime": "09:30 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=viDUOuI1qrY",
+                "eventBpm": 128
+            }
+        ]
     },
     {
         "venue": "Boom Boom Room",
         "lat": 37.784610748291016,
         "lng": -122.43319702148438,
         "url": "boomboomblues.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "BEST IN THE BAY SHOWCASE",
+                "eventTime": "07:15 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Hxx-6Jdb4V8",
+                "eventBpm": 126
+            }
+        ]
     },
     {
         "venue": "Bottom of the Hill",
@@ -55,10 +117,11 @@
         "url": "brickandmortarmusic.com",
         "events": [
             {
-                "eventName": "Dani Offline",
-                "eventTime": "08:00 PM",
-                "eventPrice": "25$",
-                "eventUrl": "https://www.youtube.com/watch?v=C9tFqe4EGEY"
+                "eventName": "Ella Boh",
+                "eventTime": "09:00 PM",
+                "eventPrice": "36$",
+                "eventUrl": "https://www.youtube.com/watch?v=mzVz4uzYo2U",
+                "eventBpm": 92
             }
         ]
     },
@@ -67,14 +130,37 @@
         "lat": 37.76675033569336,
         "lng": -122.43049621582031,
         "url": "cafedunord.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Eric Silverman",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Bf7m8NddvZM",
+                "eventBpm": 120
+            },
+            {
+                "eventName": "Tom Hamilton (of American Babies)",
+                "eventTime": "10:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=DA8MbsTkrqw",
+                "eventBpm": 96
+            }
+        ]
     },
     {
         "venue": "Dawn Club",
         "lat": 37.7877844,
         "lng": -122.402534,
         "url": "dawnclub.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Armen Krakirian Trio",
+                "eventTime": "11:59 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=1YT5nVtrtVg",
+                "eventBpm": 132
+            }
+        ]
     },
     {
         "venue": "Great American Music Hall",
@@ -83,22 +169,11 @@
         "url": "gamh.com",
         "events": [
             {
-                "eventName": "Dalmatia",
-                "eventTime": "07:00 PM",
+                "eventName": "Private Event",
+                "eventTime": "06:00 PM",
                 "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=kdDrXfuFb1I"
-            },
-            {
-                "eventName": "Topographies",
-                "eventTime": "08:00 PM",
-                "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=02tPho7w_b4"
-            },
-            {
-                "eventName": "Provoker",
-                "eventTime": "09:00 PM",
-                "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=ixBqdNQCq94"
+                "eventUrl": "",
+                "eventBpm": null
             }
         ]
     },
@@ -114,7 +189,22 @@
         "lat": 37.7650422,
         "lng": -122.4232322,
         "url": "kilowattbar.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Date My EX!",
+                "eventTime": "07:00 PM",
+                "eventPrice": "19$",
+                "eventUrl": "https://www.youtube.com/watch?v=_ywCjJoP2Io",
+                "eventBpm": 128
+            },
+            {
+                "eventName": "DJ Dave Paul Presents: Groove Is In The Heart",
+                "eventTime": "10:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=etviGf1uWlg",
+                "eventBpm": 122
+            }
+        ]
     },
     {
         "venue": "Mr. Tipple's Jazz Club",
@@ -128,7 +218,15 @@
         "lat": 37.7831065,
         "lng": -122.4637138,
         "url": "neckofthewoodssf.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Lil Darkie",
+                "eventTime": "08:00 PM",
+                "eventPrice": "36$",
+                "eventUrl": "https://www.youtube.com/watch?v=QXXXSRQd4TI",
+                "eventBpm": 150
+            }
+        ]
     },
     {
         "venue": "Nob Hill Masonic Center",
@@ -137,10 +235,11 @@
         "url": "www.sfmasonic.com",
         "events": [
             {
-                "eventName": "Loathe",
+                "eventName": "Daniel Sloss",
                 "eventTime": "08:00 PM",
                 "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=3khI3vqV0FY"
+                "eventUrl": "https://www.youtube.com/watch?v=GOsfnnc818E",
+                "eventBpm": 92
             }
         ]
     },
@@ -151,16 +250,18 @@
         "url": "rickshawstop.com",
         "events": [
             {
-                "eventName": "EARTH TO EMILY",
-                "eventTime": "08:00 PM",
-                "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=hgHb1sI-yvM"
-            },
-            {
-                "eventName": "ZOLITA",
+                "eventName": "Stella Prince",
                 "eventTime": "09:00 PM",
                 "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=Xy32_Z3kVms"
+                "eventUrl": "https://www.youtube.com/watch?v=iD4Hq58sIs0",
+                "eventBpm": 84
+            },
+            {
+                "eventName": "FLOWER FACE",
+                "eventTime": "10:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=VozXezyRzzc",
+                "eventBpm": 78
             }
         ]
     },
@@ -178,28 +279,11 @@
         "url": "thechapelsf.com",
         "events": [
             {
-                "eventName": "Dazy",
-                "eventTime": "07:00 PM",
-                "eventPrice": "20$",
-                "eventUrl": "https://www.youtube.com/watch?v=t3Duv4v3UkY"
-            },
-            {
-                "eventName": "Shady Nasty",
+                "eventName": "Private Event",
                 "eventTime": "08:00 PM",
-                "eventPrice": "20$",
-                "eventUrl": "https://www.youtube.com/watch?v=LewYDh9U1Aw"
-            },
-            {
-                "eventName": "Softcult",
-                "eventTime": "09:00 PM",
-                "eventPrice": "20$",
-                "eventUrl": "https://www.youtube.com/watch?v=BbIezWfW1Lc"
-            },
-            {
-                "eventName": "Militarie Gun",
-                "eventTime": "10:00 PM",
-                "eventPrice": "20$",
-                "eventUrl": "https://www.youtube.com/watch?v=sLz4rnkCAM0"
+                "eventPrice": "",
+                "eventUrl": "",
+                "eventBpm": null
             }
         ]
     },
@@ -222,7 +306,22 @@
         "lat": 37.7452163,
         "lng": -122.4199723,
         "url": "theknockoutsf.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "The Annual Scott Alcoholocaust Memorial Roast and Rock N\u2019 Roll Birthday Bash-O",
+                "eventTime": "04:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Cyo_Q2dv9TI",
+                "eventBpm": 128
+            },
+            {
+                "eventName": "Continental Drift Global Grooves Dance Party",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=pASHeu_okJE",
+                "eventBpm": 120
+            }
+        ]
     },
     {
         "venue": "The Regency Ballroom",
@@ -231,16 +330,25 @@
         "url": "theregencyballroom.com",
         "events": [
             {
-                "eventName": "Will Linley",
+                "eventName": "Nat Slater",
                 "eventTime": "08:00 PM",
                 "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=ZDj4GG_xs6g"
+                "eventUrl": "https://www.youtube.com/watch?v=u2yOjhHoEXs",
+                "eventBpm": 124
             },
             {
-                "eventName": "MICO",
+                "eventName": "ELLIS",
                 "eventTime": "09:00 PM",
                 "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=5-qgeIbygSY"
+                "eventUrl": "https://www.youtube.com/watch?v=Ki1R9veJddw",
+                "eventBpm": 124
+            },
+            {
+                "eventName": "NOTD",
+                "eventTime": "10:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=QdN_nxURQ-s",
+                "eventBpm": 120
             }
         ]
     },
@@ -256,7 +364,22 @@
         "lat": 37.79853554362175,
         "lng": -122.40711857218636,
         "url": "thesaloonsf.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Jinx Jones",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=u6cs9zsiCLw",
+                "eventBpm": 168
+            },
+            {
+                "eventName": "Hank Malinger",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=gLDhPSgs6dE",
+                "eventBpm": 96
+            }
+        ]
     },
     {
         "venue": "The Savoy Tivoli",
@@ -270,6 +393,21 @@
         "lat": 37.78266143798828,
         "lng": -122.4101791381836,
         "url": "thewarfieldtheatre.com",
-        "events": []
+        "events": [
+            {
+                "eventName": "Dhruv",
+                "eventTime": "08:30 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=R8FHtIhWqNo",
+                "eventBpm": 92
+            },
+            {
+                "eventName": "Jessie Ware",
+                "eventTime": "09:30 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=DAMM8JVbr8g",
+                "eventBpm": 84
+            }
+        ]
     }
 ]

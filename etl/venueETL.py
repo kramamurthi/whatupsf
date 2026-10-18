@@ -66,7 +66,7 @@ def get_latest_info(dbName):
     # and their coordinates stay in the DB for osl_ingest.py to reuse next August.
     sql = """SELECT V.name, V.latitude, V.longitude, V.url,
                     E.event_price, E.event_date, E.event_time,
-                    B.name, B.media_url
+                    B.name, B.media_url, B.bpm
                     FROM venues V
                     LEFT JOIN events E ON V.id = E.venue_id AND E.event_date = CURDATE()
                     LEFT JOIN bands B ON B.id = E.band_id
@@ -97,7 +97,8 @@ def get_latest_info(dbName):
                     'eventName': row[7],
                     'eventTime': event_time.strftime(fmt) if event_time else '',
                     'eventPrice': str(row[4]) + '$' if row[4] else '',
-                    'eventUrl': row[8] or ''
+                    'eventUrl': row[8] or '',
+                    'eventBpm': row[9],
                 })
 
         return list(venue_map.values())

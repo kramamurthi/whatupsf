@@ -876,16 +876,61 @@ def search_media_url(band_name):
     return ''
 
 
+def youtube_title(media_url):
+    """Title of a YouTube video via oEmbed (no API key), or '' if unavailable."""
+    if 'youtu' not in (media_url or ''):
+        return ''
+    try:
+        resp = requests.get('https://www.youtube.com/oembed',
+                            params={'url': media_url, 'format': 'json'}, headers=HEADERS, timeout=10)
+        if resp.ok:
+            return resp.json().get('title', '')
+    except Exception as e:
+        print(f"    [YT TITLE ERROR] {media_url}: {e}")
+    return ''
+
+
+def estimate_bpm(band_name, media_url):
+    """
+    Tempo of the track the site will actually play for this band, in BPM, or None.
+
+    The flyover paces itself and its dancers to this. The YouTube player is a cross-origin
+    iframe, so the browser cannot measure tempo itself; this is the model's estimate from
+    the video title, falling back to a tempo typical of the act's genre. Approximate by
+    nature, which is fine for pacing an animation.
+    """
+    if not media_url or is_non_music_act(band_name):
+        return None
+    title = youtube_title(media_url)
+    prompt = (
+        f"A live music site plays this video for the act '{band_name}':\n"
+        f"  video title: {title or '(unknown)'}\n\n"
+        f"Give the tempo of that track in beats per minute. If you do not know the specific\n"
+        f"song, give the most likely tempo for this act's style of music. Use the felt tempo\n"
+        f"a listener would clap along to, between 60 and 200.\n\n"
+        f"Return ONLY a JSON object: {{\"bpm\": integer}}"
+    )
+    try:
+        answer = ask_openai(prompt).strip().strip('`')
+        if answer.startswith('json'):
+            answer = answer[4:]
+        bpm = int(round(float(json.loads(answer)['bpm'])))
+        return bpm if 50 <= bpm <= 220 else None
+    except Exception as e:
+        print(f"    [BPM ERROR] '{band_name}': {e}")
+        return None
+
+
 def enrich_band_with_ai(band_name):
     """
     Ask OpenAI for a band description + image URL, and search YouTube for media_url.
     Skips enrichment for non-music acts (karaoke nights, trivia, etc.) — they get
     inserted into the DB but with empty enrichment fields.
-    Returns dict with description, media_url, image_url.
+    Returns dict with description, media_url, image_url, bpm.
     """
     if is_non_music_act(band_name):
         print(f"    [SKIP ENRICHMENT] Non-music act: '{band_name}'")
-        return {'description': '', 'media_url': '', 'image_url': ''}
+        return {'description': '', 'media_url': '', 'image_url': '', 'bpm': None}
 
     prompt = (
         f"You are a music research assistant. '{band_name}' is a MUSIC ACT (band or solo artist)\n"
@@ -919,6 +964,7 @@ def enrich_band_with_ai(band_name):
         'description': data.get('description', ''),
         'media_url': media_url,
         'image_url': data.get('image_url', ''),
+        'bpm': estimate_bpm(band_name, media_url),
     }
 
 
@@ -947,8 +993,9 @@ def lookup_or_create_band(band_name, band_cache, new_band_ids):
         print(f"    [NEW BAND] '{band_name}' — enriching with AI...")
         enrichment = enrich_band_with_ai(band_name)
         cursor.execute(
-            "INSERT INTO bands (name, media_url, image_url, descriptions) VALUES (%s, %s, %s, %s)",
-            (band_name, enrichment['media_url'], enrichment['image_url'], enrichment['description']),
+            "INSERT INTO bands (name, media_url, image_url, descriptions, bpm) VALUES (%s, %s, %s, %s, %s)",
+            (band_name, enrichment['media_url'], enrichment['image_url'], enrichment['description'],
+             enrichment['bpm']),
         )
         db.commit()
         band_id = cursor.lastrowid
@@ -1287,12 +1334,54 @@ def backfill_enrichment(venue_id=None):
         cursor = db.cursor()
         try:
             cursor.execute(
-                "UPDATE bands SET media_url=%s, image_url=%s, descriptions=%s WHERE id=%s",
-                (enrichment['media_url'], enrichment['image_url'], enrichment['description'], band_id),
+                "UPDATE bands SET media_url=%s, image_url=%s, descriptions=%s, bpm=%s WHERE id=%s",
+                (enrichment['media_url'], enrichment['image_url'], enrichment['description'],
+                 enrichment['bpm'], band_id),
             )
             db.commit()
             updated += 1
             print(f"    media={enrichment['media_url'] or '(none)'}  img={enrichment['image_url'] or '(none)'}")
+        except Exception as e:
+            print(f"    [DB ERROR] {e}")
+        finally:
+            db.close()
+
+    print(f"\nDone. Updated {updated}/{len(bands)} bands.")
+
+
+def backfill_bpm(redo_all=False):
+    """
+    Estimate bpm for bands playing today or later that have a media_url. Bands are only
+    enriched when first inserted, so existing ones need this once; redo_all re-estimates
+    those that already have a value.
+    """
+    db = get_db_connection(DB_NAME)
+    cursor = db.cursor()
+    try:
+        cursor.execute(f"""
+            SELECT DISTINCT B.id, B.name, B.media_url FROM bands B
+            JOIN events E ON E.band_id = B.id
+            WHERE E.event_date >= CURDATE() AND B.media_url <> ''
+            {'' if redo_all else 'AND B.bpm IS NULL'}
+        """)
+        bands = cursor.fetchall()
+    finally:
+        db.close()
+
+    print(f"Estimating bpm for {len(bands)} bands...")
+    updated = 0
+    for band_id, band_name, media_url in bands:
+        bpm = estimate_bpm(band_name, media_url)
+        if bpm is None:
+            print(f"  [{band_id}] {band_name}: (none)")
+            continue
+        db = get_db_connection(DB_NAME)
+        cursor = db.cursor()
+        try:
+            cursor.execute("UPDATE bands SET bpm=%s WHERE id=%s", (bpm, band_id))
+            db.commit()
+            updated += 1
+            print(f"  [{band_id}] {band_name}: {bpm} bpm")
         except Exception as e:
             print(f"    [DB ERROR] {e}")
         finally:
@@ -1322,6 +1411,10 @@ if __name__ == '__main__':
                         help='Just regenerate publish.json from current DB state (no scraping)')
     parser.add_argument('--backfill-enrichment', action='store_true',
                         help='Re-run full AI enrichment (description, image_url, media_url) for bands; use with --venue to scope to one venue')
+    parser.add_argument('--backfill-bpm', action='store_true',
+                        help='Estimate tempo for upcoming bands missing one (used to pace the flyover)')
+    parser.add_argument('--backfill-bpm-all', action='store_true',
+                        help='Re-estimate tempo for all upcoming bands, overwriting existing values')
     parser.add_argument('--no-log', action='store_true',
                         help='Skip writing to a log file (useful for interactive debugging)')
     args = parser.parse_args()
@@ -1332,7 +1425,8 @@ if __name__ == '__main__':
     # Logging: full pipeline runs always write to logs/; interactive modes skip unless forced
     _is_full_run = (args.phase is None and not args.venue and not args.dump_only
                     and not args.backfill_media and not getattr(args, 'backfill_media_all', False)
-                    and not args.backfill_enrichment)
+                    and not args.backfill_enrichment
+                    and not args.backfill_bpm and not args.backfill_bpm_all)
     if _is_full_run and not args.no_log:
         log_path = setup_logging()
         print(f"Logging to: {log_path}")
@@ -1341,6 +1435,10 @@ if __name__ == '__main__':
 
     if args.backfill_enrichment:
         backfill_enrichment(venue_id=args.venue)
+        sys.exit(0)
+
+    if args.backfill_bpm or args.backfill_bpm_all:
+        backfill_bpm(redo_all=args.backfill_bpm_all)
         sys.exit(0)
 
     if args.venue:

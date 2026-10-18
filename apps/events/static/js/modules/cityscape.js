@@ -63,6 +63,8 @@ export class Cityscape {
         this.top = new Int16Array(buffer, o, this.count); o += this.count * 2;
         this.xy = new Int16Array(buffer, o, this.vertices * 2); o += this.vertices * 4;
         this.counts = new Uint8Array(buffer, o, this.count);
+        // Grid cells at or below this (in height units) are open water.
+        this.waterLevel = WATER_DM;
     }
 
     /** Bare-earth height in metres, bilinear, 0 over water and outside the grid. */

@@ -9,6 +9,7 @@
  *   the dock's DOM            -> modules/dock.js
  *   bottom sheet / loading    -> modules/ui.js
  *   wireframe city + flights  -> modules/flyover.js
+ *   first-flight terminal     -> modules/briefing.js
  */
 import { MapManager } from './modules/map-manager.js';
 import { UIManager } from './modules/ui.js';
@@ -17,8 +18,22 @@ import { Jukebox } from './modules/jukebox.js';
 import { Dock } from './modules/dock.js';
 import { pickEvent, venueState } from './modules/markers.js';
 import { Flyover } from './modules/flyover.js';
+import { Briefing } from './modules/briefing.js';
 
 const STADIA_KEY = '1ce6d341-6ad2-4e0e-a58f-9948f9f8d224';
+// The first-play flight is for someone standing in the city; beyond this, skip it.
+const TOUR_MAX_M = 12000;
+// Close enough that the route is drawn for walking rather than driving.
+const WALKABLE_M = 2400;
+// How long the first play will wait for the wireframe city to finish loading.
+const TOUR_WAIT_MS = 8000;
+// Scenic flights, unlocked by how many tracks this tab has listened to.
+const UNLOCKS = [
+    { at: 5, kind: 'sutro' },
+    { at: 10, kind: 'sail' },
+];
+const LISTENS_KEY = 'whatupsf.listens';
+const UNLOCKED_KEY = 'whatupsf.unlocked';
 
 class WhatUpSFApp {
     constructor() {
@@ -29,7 +44,10 @@ class WhatUpSFApp {
         this.dock = null;
         this.venues = [];
         this.flyover = null;
-        this.flyFrom = null;
+        this.flyoverLoading = null;
+        this.started = false;   // has play been pressed yet this visit
+        this.listens = Number(session(LISTENS_KEY)) || 0;
+        this.unlocked = new Set((session(UNLOCKED_KEY) || '').split(',').filter(Boolean));
     }
 
     async init() {
@@ -58,12 +76,19 @@ class WhatUpSFApp {
             host: document.getElementById('dock'),
             handlers: {
                 onPrev: () => this.jukebox.previous(),
-                onNext: () => this.nextWithFlight(),
-                onToggle: () => this.jukebox.toggle(),
+                onNext: () => this.nextTrack(),
+                onToggle: () => this.togglePlay(),
                 onInfo: () => this.openDetail(),
             },
         });
         this.dock.setEnabled(this.jukebox.count > 0);
+
+        // Until the first play, the terminal stands by and the play button pulses.
+        if (this.jukebox.count) {
+            this.briefing = new Briefing(document.querySelector('.city'));
+            this.briefing.standby({ acts: this.jukebox.count });
+            this.dock.setCue(true);
+        }
 
         // Player is attached but nothing is played: the first audible sound must come from a
         // real tap. No autoplay workarounds.
@@ -81,7 +106,7 @@ class WhatUpSFApp {
         // allowed to fail.
         if (Flyover.supported()) {
             this.flyover = new Flyover({ mapManager: this.map, host: document.querySelector('.city'), stadiaKey: STADIA_KEY });
-            this.flyover.init().catch((err) => {
+            this.flyoverLoading = this.flyover.init().catch((err) => {
                 console.warn('Flyover unavailable:', err);
                 this.flyover = null;
             });
@@ -116,8 +141,14 @@ class WhatUpSFApp {
                 this.map.setUserPosition(latitude, longitude, accuracy);
                 // Permission granted means the city should open where the user is standing.
                 this.map.map.panTo([latitude, longitude], { animate: true, duration: 0.8 });
-                // …and the nearest act should not immediately pan away from them again.
-                this.pickOpeningTrack(L.latLng(latitude, longitude), { force: true, pan: false });
+                // …and the nearest act should not immediately pan away from them again. Unless
+                // music has already started: a late fix must not swap out what is playing.
+                if (!this.started) {
+                    this.pickOpeningTrack(L.latLng(latitude, longitude), { force: true, pan: false });
+                    const track = this.jukebox?.current;
+                    const metres = track?.lat != null ? this.map.userPosition.distanceTo([track.lat, track.lng]) : Infinity;
+                    if (metres <= TOUR_MAX_M) this.briefing?.located({ venue: track.venue, metres });
+                }
             },
             (err) => {
                 // Denied, unavailable, or never answered. Say so quietly instead of pretending.
@@ -158,26 +189,94 @@ class WhatUpSFApp {
         this.suppressPan = false;
     }
 
-    /** Next, pressed by hand: the only move that flies, from the old venue to the new. */
-    nextWithFlight() {
-        this.flyFrom = this.jukebox.current;
-        this.jukebox.next();
-        this.flyFrom = null;
+    /**
+     * Next, pressed by hand: the selection jumps to another venue and the songs mix rather
+     * than cut. No flight — the first play's tour already showed what "next" means.
+     */
+    nextTrack() {
+        const fade = this.jukebox.next({ crossfade: true });
+        if (fade) rampFade(fade, 3000);
+    }
+
+    /**
+     * Play/pause. The first play of a visit, with location shared, is also the tour: a flight
+     * from where the user is standing to the show the map opened on, which is the nearest one.
+     */
+    togglePlay() {
+        const first = !this.started && !this.jukebox.playing;
+        this.started = true;
+        this.jukebox.toggle();
+        if (!first) return;
+        this.dock.setCue(false);
+        this.countListen();
+        // The standby lines have done their job; the tour, if there is one, brings its own.
+        this.briefing?.end();
+        this.tour().catch((err) => console.warn('Tour failed:', err));
+    }
+
+    async tour() {
+        const me = this.map.userPosition;
+        const track = this.jukebox.current;
+        if (!me || !track || track.lat == null || !this.flyoverLoading) return;
+        const metres = me.distanceTo([track.lat, track.lng]);
+        if (metres > TOUR_MAX_M) return;
+
+        // The city may still be loading if play came quickly; worth a short wait, not a long one.
+        await Promise.race([this.flyoverLoading, new Promise((r) => setTimeout(r, TOUR_WAIT_MS))]);
+        if (!this.flyover?.canFly || this.flyover.flying || this.jukebox.current !== track) return;
+
+        const playable = new Set(this.jukebox.tracks.map((t) => t.venue));
+        this.briefing.start({ track, metres, acts: this.jukebox.count, venues: playable.size });
+        const from = { lat: me.lat, lng: me.lng, venue: 'You' };
+        try {
+            await this.flyover.fly(from, track, {
+                onPhase: (phase, info) => this.briefing.cue(phase, info),
+                costing: metres < WALKABLE_M ? 'pedestrian' : 'auto',
+            });
+        } catch (err) {
+            this.briefing.end();
+            throw err;
+        }
     }
 
     onTrackChanged(track) {
         if (!track) return;
         this.dock.setContext(this.contextFor(track));
-        const from = this.flyFrom;
-        const flight = this.flyover?.ready && from && from.lat != null && track.lat != null && from.venue !== track.venue;
-        // Anything else moving the music mid-flight (a track ending, a dead video) ends the
+        // Anything moving the music mid-flight (Next, a track ending, a dead video) ends the
         // flight where the music now is, rather than landing somewhere that is not playing.
-        if (!flight && this.flyover?.flying && track.lat != null) this.flyover.skip(track);
+        if ((this.flyover?.flying || this.flyover?.busy) && track.lat != null) this.flyover.skip(track);
         // Following the music through the city: highlight the venue, nudge it into view if it
         // is off-screen, never change the scale. Silent, because the context is already set.
-        // A flight lands on the venue itself, so it does its own positioning.
-        this.map.selectVenue(track.venue, { silent: true, pan: !this.suppressPan && !(flight && this.flyover.canFly) });
-        if (flight) this.flyover.fly(from, track).catch((err) => console.warn('Flight failed:', err));
+        this.map.selectVenue(track.venue, { silent: true, pan: !this.suppressPan });
+        // Once the music has started, every new track is another listen.
+        if (this.started) this.unlockFor(track, this.countListen());
+    }
+
+    // --- unlocks ----------------------------------------------------------------
+
+    countListen() {
+        this.listens += 1;
+        session(LISTENS_KEY, this.listens);
+        return this.listens;
+    }
+
+    /**
+     * Enough listens for a scenic flight not yet flown: fly it now, over this track's music,
+     * and land on its venue. If it cannot fly right now it stays locked-open, and the next
+     * track tries again.
+     */
+    unlockFor(track, listens) {
+        const due = UNLOCKS.find((u) => listens >= u.at && !this.unlocked.has(u.kind));
+        if (!due || !this.flyover?.canFly || track.lat == null) return;
+        this.unlocked.add(due.kind);
+        session(UNLOCKED_KEY, [...this.unlocked].join(','));
+        this.briefing?.startScenic(due.kind, { track, listens });
+        this.flyover.scenic(due.kind, track, {
+            onPhase: (phase, info) => this.briefing?.cue(phase, info),
+        }).catch((err) => {
+            console.warn('Scenic flight failed:', err);
+            this.briefing?.end();
+        });
     }
 
     /** Dock copy for a track: what it is, where it is, and how far away. */
@@ -254,6 +353,28 @@ class WhatUpSFApp {
             ${venue.url ? `<a class="sheet__link" href="http://${venue.url}" target="_blank" rel="noopener">${venue.url}</a>` : ''}
         `);
     }
+}
+
+/** Read (one argument) or write (two) a value that lasts as long as the tab. */
+function session(key, value) {
+    try {
+        if (value === undefined) return window.sessionStorage.getItem(key);
+        window.sessionStorage.setItem(key, String(value));
+    } catch (e) {
+        // Storage can be off (private browsing, embedded views); unlocks then last a page load.
+    }
+    return null;
+}
+
+/** Run a crossfade on its own clock. */
+function rampFade(fade, ms) {
+    const start = performance.now();
+    const tick = (now) => {
+        const t = Math.min(1, (now - start) / ms);
+        fade.set(t);
+        if (t < 1 && !fade.done) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
 }
 
 const boot = () => {

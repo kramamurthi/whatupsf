@@ -1,0 +1,777 @@
+[
+    {
+        "venue": "August Hall",
+        "lat": 37.7876349,
+        "lng": -122.409843,
+        "url": "augusthallsf.com",
+        "events": []
+    },
+    {
+        "venue": "Bill Graham Civic Auditorium",
+        "lat": 37.7785085,
+        "lng": -122.4173998,
+        "url": "billgrahamcivic.com",
+        "events": []
+    },
+    {
+        "venue": "Bimbo's 365 Club",
+        "lat": 37.8038834,
+        "lng": -122.4156976,
+        "url": "bimbos365club.com",
+        "events": []
+    },
+    {
+        "venue": "Black Cat Jazz Supper Club",
+        "lat": 37.7838268,
+        "lng": -122.4144255,
+        "url": "blackcatsf.com",
+        "events": [
+            {
+                "eventName": "Marty Isenberg",
+                "eventTime": "07:00 PM",
+                "eventPrice": "20$",
+                "eventUrl": "https://www.youtube.com/watch?v=o-KLyp7Efik"
+            },
+            {
+                "eventName": "Marty Isenberg",
+                "eventTime": "09:15 PM",
+                "eventPrice": "20$",
+                "eventUrl": "https://www.youtube.com/watch?v=o-KLyp7Efik"
+            }
+        ]
+    },
+    {
+        "venue": "Blondie's",
+        "lat": 37.76421748637254,
+        "lng": -122.42209381096488,
+        "url": "blondiesbarsf.com",
+        "events": [
+            {
+                "eventName": "Happy Hour",
+                "eventTime": "02:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=8UQu8VAmIbg"
+            },
+            {
+                "eventName": "Femi Music",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=jIBpgY0UVag"
+            }
+        ]
+    },
+    {
+        "venue": "Boom Boom Room",
+        "lat": 37.784610748291016,
+        "lng": -122.43319702148438,
+        "url": "boomboomblues.com",
+        "events": []
+    },
+    {
+        "venue": "Bottom of the Hill",
+        "lat": 37.765018463134766,
+        "lng": -122.39643859863281,
+        "url": "bottomofthehill.com",
+        "events": []
+    },
+    {
+        "venue": "Brick & Mortar Music Hall",
+        "lat": 37.769718170166016,
+        "lng": -122.42037963867188,
+        "url": "brickandmortarmusic.com",
+        "events": []
+    },
+    {
+        "venue": "Cafe Du Nord",
+        "lat": 37.76675033569336,
+        "lng": -122.43049621582031,
+        "url": "cafedunord.com",
+        "events": []
+    },
+    {
+        "venue": "Cocktail Magic",
+        "lat": 37.77019056380846,
+        "lng": -122.48956469103398,
+        "url": "www.sfoutsidelands.com",
+        "events": [
+            {
+                "eventName": "BINGO LOCO",
+                "eventTime": "12:30 PM",
+                "eventPrice": "",
+                "eventUrl": ""
+            },
+            {
+                "eventName": "BINGO LOCO",
+                "eventTime": "01:40 PM",
+                "eventPrice": "",
+                "eventUrl": ""
+            },
+            {
+                "eventName": "BINGO LOCO",
+                "eventTime": "02:50 PM",
+                "eventPrice": "",
+                "eventUrl": ""
+            },
+            {
+                "eventName": "Open Mic hosted by Rainbow Girls",
+                "eventTime": "04:05 PM",
+                "eventPrice": "",
+                "eventUrl": ""
+            },
+            {
+                "eventName": "Aidan Corcoran",
+                "eventTime": "05:15 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=gURSskyEVrc"
+            },
+            {
+                "eventName": "Help Me Lose My Mind: UK Garage & House w/ MPHD",
+                "eventTime": "06:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=k4weSc8QQgk"
+            }
+        ]
+    },
+    {
+        "venue": "Dawn Club",
+        "lat": 37.7877844,
+        "lng": -122.402534,
+        "url": "dawnclub.com",
+        "events": [
+            {
+                "eventName": "Late Night: JC Grady Trio",
+                "eventTime": "",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=h_ZljMp43EY"
+            }
+        ]
+    },
+    {
+        "venue": "Dolores",
+        "lat": 37.76793670654297,
+        "lng": -122.49158477783203,
+        "url": "www.sfoutsidelands.com",
+        "events": [
+            {
+                "eventName": "Charles Hawthorne",
+                "eventTime": "12:45 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=L6U_811cyfw"
+            },
+            {
+                "eventName": "Mark O'Brien",
+                "eventTime": "02:25 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=N1gS6Y2_qhg"
+            },
+            {
+                "eventName": "Grace Towers & Friends",
+                "eventTime": "03:45 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=7mrF1jkHEH0"
+            },
+            {
+                "eventName": "Stanley Frank Sensation",
+                "eventTime": "04:05 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=D_DLsxciFhk"
+            },
+            {
+                "eventName": "BEYA",
+                "eventTime": "05:05 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=6XKvbROUmNk"
+            },
+            {
+                "eventName": "Grace Towers & Friends",
+                "eventTime": "06:05 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=7mrF1jkHEH0"
+            },
+            {
+                "eventName": "Elaine & Robin",
+                "eventTime": "06:25 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=wi25e5PCObc"
+            },
+            {
+                "eventName": "DJ Minx",
+                "eventTime": "07:25 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=gt6nhUXbcck"
+            }
+        ]
+    },
+    {
+        "venue": "Duboce Triangle",
+        "lat": 37.76896667480469,
+        "lng": -122.48958587646484,
+        "url": "www.sfoutsidelands.com",
+        "events": [
+            {
+                "eventName": "Britton",
+                "eventTime": "02:05 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=5rDoPyo5Qpw"
+            },
+            {
+                "eventName": "Day We Ran",
+                "eventTime": "03:25 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=E6XaQde0pDI"
+            },
+            {
+                "eventName": "Frost Children (DJ Set)",
+                "eventTime": "04:45 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=2aH0zALB2sA"
+            },
+            {
+                "eventName": "Marlon Funaki",
+                "eventTime": "06:15 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=5nI1oO4B4ok"
+            },
+            {
+                "eventName": "Surprise Guest",
+                "eventTime": "07:45 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=hCNGCF9neSs"
+            }
+        ]
+    },
+    {
+        "venue": "Great American Music Hall",
+        "lat": 37.784759521484375,
+        "lng": -122.41883850097656,
+        "url": "gamh.com",
+        "events": [
+            {
+                "eventName": "Stella",
+                "eventTime": "08:00 PM",
+                "eventPrice": "25$",
+                "eventUrl": "https://www.youtube.com/watch?v=BUd7nwpSsOg"
+            },
+            {
+                "eventName": "Circa 40",
+                "eventTime": "09:00 PM",
+                "eventPrice": "25$",
+                "eventUrl": "https://www.youtube.com/watch?v=9zdRs9b2CdY"
+            },
+            {
+                "eventName": "Nuzzle",
+                "eventTime": "10:00 PM",
+                "eventPrice": "25$",
+                "eventUrl": "https://www.youtube.com/watch?v=IdJ5o5o-4zs"
+            },
+            {
+                "eventName": "Oakwood",
+                "eventTime": "11:00 PM",
+                "eventPrice": "25$",
+                "eventUrl": "https://www.youtube.com/watch?v=0Li4jjvQTmY"
+            }
+        ]
+    },
+    {
+        "venue": "Keys Jazz Bistro",
+        "lat": 37.798211,
+        "lng": -122.405179,
+        "url": "keysjazzbistro.com",
+        "events": [
+            {
+                "eventName": "Rhonda Benin",
+                "eventTime": "05:00 PM",
+                "eventPrice": "40$",
+                "eventUrl": "https://www.youtube.com/watch?v=7994jLMl8Xk"
+            },
+            {
+                "eventName": "Rhonda Benin",
+                "eventTime": "07:00 PM",
+                "eventPrice": "40$",
+                "eventUrl": "https://www.youtube.com/watch?v=7994jLMl8Xk"
+            }
+        ]
+    },
+    {
+        "venue": "Kilowatt Bar",
+        "lat": 37.7650422,
+        "lng": -122.4232322,
+        "url": "kilowattbar.com",
+        "events": [
+            {
+                "eventName": "Blunt Force Karma",
+                "eventTime": "07:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=abdj2qlzUP0"
+            },
+            {
+                "eventName": "The Hajj",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=suADuzJjzio"
+            },
+            {
+                "eventName": "ESC",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=407kNFfotak"
+            }
+        ]
+    },
+    {
+        "venue": "Lands End Stage",
+        "lat": 37.7675895690918,
+        "lng": -122.49494934082031,
+        "url": "www.sfoutsidelands.com",
+        "events": [
+            {
+                "eventName": "SF Gay Men's Chorus",
+                "eventTime": "12:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=y5F9xrzaCWA"
+            },
+            {
+                "eventName": "Sports",
+                "eventTime": "01:10 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=9bv0rBDxVrY"
+            },
+            {
+                "eventName": "Balu Brigada",
+                "eventTime": "02:25 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Jvv3cC6CamE"
+            },
+            {
+                "eventName": "JADE",
+                "eventTime": "03:45 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=nsXwEAVXMDw"
+            },
+            {
+                "eventName": "Disco Lines",
+                "eventTime": "05:15 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Fx_vxEcg4ik"
+            },
+            {
+                "eventName": "Empire Of The Sun",
+                "eventTime": "06:45 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=SykDBLzT8YM"
+            },
+            {
+                "eventName": "R\u00dcF\u00dcS DU SOL",
+                "eventTime": "08:25 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Tx9zMFodNtA"
+            }
+        ]
+    },
+    {
+        "venue": "Mr. Tipple's Jazz Club",
+        "lat": 37.7764293,
+        "lng": -122.4185665,
+        "url": "mrtipplessf.com",
+        "events": [
+            {
+                "eventName": "MJ Santos",
+                "eventTime": "05:45 PM",
+                "eventPrice": "15$",
+                "eventUrl": "https://www.youtube.com/watch?v=XQqOpgdZNXA"
+            },
+            {
+                "eventName": "John Santos Quartet",
+                "eventTime": "06:45 PM",
+                "eventPrice": "15$",
+                "eventUrl": "https://www.youtube.com/watch?v=JJ0lQmKCR4w"
+            },
+            {
+                "eventName": "MJ Santos",
+                "eventTime": "07:45 PM",
+                "eventPrice": "15$",
+                "eventUrl": "https://www.youtube.com/watch?v=XQqOpgdZNXA"
+            },
+            {
+                "eventName": "John Santos Quartet",
+                "eventTime": "08:45 PM",
+                "eventPrice": "15$",
+                "eventUrl": "https://www.youtube.com/watch?v=JJ0lQmKCR4w"
+            }
+        ]
+    },
+    {
+        "venue": "Neck of the Woods",
+        "lat": 37.7831065,
+        "lng": -122.4637138,
+        "url": "neckofthewoodssf.com",
+        "events": [
+            {
+                "eventName": "Badvril",
+                "eventTime": "08:00 PM",
+                "eventPrice": "19$",
+                "eventUrl": "https://www.youtube.com/watch?v=iFFyC928ni0"
+            },
+            {
+                "eventName": "Slumped",
+                "eventTime": "09:00 PM",
+                "eventPrice": "19$",
+                "eventUrl": "https://www.youtube.com/watch?v=TOsp8M8XZXQ"
+            },
+            {
+                "eventName": "Bugbath",
+                "eventTime": "10:00 PM",
+                "eventPrice": "19$",
+                "eventUrl": "https://www.youtube.com/watch?v=ENWnaBBxreI"
+            },
+            {
+                "eventName": "Worlds Worst",
+                "eventTime": "11:00 PM",
+                "eventPrice": "19$",
+                "eventUrl": "https://www.youtube.com/watch?v=6Vn7AVniwg0"
+            }
+        ]
+    },
+    {
+        "venue": "Nob Hill Masonic Center",
+        "lat": 37.79117965698242,
+        "lng": -122.4129409790039,
+        "url": "www.sfmasonic.com",
+        "events": []
+    },
+    {
+        "venue": "Panhandle Stage",
+        "lat": 37.76991271972656,
+        "lng": -122.48500061035156,
+        "url": "www.sfoutsidelands.com",
+        "events": [
+            {
+                "eventName": "Cruz Beckham",
+                "eventTime": "12:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Q3s8EJAOeL0"
+            },
+            {
+                "eventName": "Day We Ran",
+                "eventTime": "01:25 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=E6XaQde0pDI"
+            },
+            {
+                "eventName": "Amble",
+                "eventTime": "02:55 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=HzIJCXgTwro"
+            },
+            {
+                "eventName": "Night Tapes",
+                "eventTime": "04:30 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=uXlVR98RT2I"
+            },
+            {
+                "eventName": "Infinity Song",
+                "eventTime": "06:05 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=v9y51akm3N4"
+            },
+            {
+                "eventName": "Frost Children",
+                "eventTime": "07:50 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=6RFXTnSbRKI"
+            }
+        ]
+    },
+    {
+        "venue": "Rickshaw Stop",
+        "lat": 37.776119232177734,
+        "lng": -122.42047882080078,
+        "url": "rickshawstop.com",
+        "events": []
+    },
+    {
+        "venue": "SFJAZZ Center",
+        "lat": 37.776329040527344,
+        "lng": -122.42153930664062,
+        "url": "sfjazz.org/calendar",
+        "events": []
+    },
+    {
+        "venue": "SOMA",
+        "lat": 37.771934612246575,
+        "lng": -122.48470472266374,
+        "url": "www.sfoutsidelands.com",
+        "events": [
+            {
+                "eventName": "Etari",
+                "eventTime": "12:05 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=K-tOxbB7ldA"
+            },
+            {
+                "eventName": "X CLUB.",
+                "eventTime": "01:35 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=6_LqjShVev8"
+            },
+            {
+                "eventName": "Carlita",
+                "eventTime": "03:10 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Dx7Xp7V17rs"
+            },
+            {
+                "eventName": "Boys Noize",
+                "eventTime": "04:45 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=VwzRLgJorYQ"
+            },
+            {
+                "eventName": "Miss Monique",
+                "eventTime": "06:20 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=YHDansdSzrE"
+            },
+            {
+                "eventName": "Boris Brejcha",
+                "eventTime": "07:55 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=8dLtKVV2S3M"
+            }
+        ]
+    },
+    {
+        "venue": "Sutro Stage",
+        "lat": 37.76993942260742,
+        "lng": -122.49307250976562,
+        "url": "www.sfoutsidelands.com",
+        "events": [
+            {
+                "eventName": "Death Cab for Cutie",
+                "eventTime": "12:40 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=NDHY1D0tKRA"
+            },
+            {
+                "eventName": "Marlon Funaki",
+                "eventTime": "01:50 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=5nI1oO4B4ok"
+            },
+            {
+                "eventName": "Momma",
+                "eventTime": "03:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=nZWxWsEiGBQ"
+            },
+            {
+                "eventName": "Kingfishr",
+                "eventTime": "04:15 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=TUn6njI7DyQ"
+            },
+            {
+                "eventName": "The Temper Trap",
+                "eventTime": "05:35 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=jxKjOOR9sPU"
+            },
+            {
+                "eventName": "Not for Radio",
+                "eventTime": "07:05 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=r2IxxUfEKvs"
+            },
+            {
+                "eventName": "Death Cab for Cutie",
+                "eventTime": "08:25 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=NDHY1D0tKRA"
+            }
+        ]
+    },
+    {
+        "venue": "The Chapel",
+        "lat": 37.76055908203125,
+        "lng": -122.42118835449219,
+        "url": "thechapelsf.com",
+        "events": [
+            {
+                "eventName": "Squiggle",
+                "eventTime": "08:00 PM",
+                "eventPrice": "30$",
+                "eventUrl": "https://www.youtube.com/watch?v=5VRgjlUTWYg"
+            },
+            {
+                "eventName": "Deradoorian",
+                "eventTime": "09:00 PM",
+                "eventPrice": "30$",
+                "eventUrl": "https://www.youtube.com/watch?v=NzMRvlQcAcc"
+            }
+        ]
+    },
+    {
+        "venue": "The Fillmore",
+        "lat": 37.784128,
+        "lng": -122.433079,
+        "url": "livenation.com/venue/KovZpZAE6eeA/the-fillmore-eve",
+        "events": [
+            {
+                "eventName": "Loe Shimmy",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=z772Ch5vGag"
+            }
+        ]
+    },
+    {
+        "venue": "The Independent",
+        "lat": 37.77553939819336,
+        "lng": -122.43760681152344,
+        "url": "theindependentsf.com",
+        "events": []
+    },
+    {
+        "venue": "The Knockout",
+        "lat": 37.7452163,
+        "lng": -122.4199723,
+        "url": "theknockoutsf.com",
+        "events": [
+            {
+                "eventName": "A Memorial to Chad Kawamura",
+                "eventTime": "12:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=RZu2uGj0Gc4"
+            },
+            {
+                "eventName": "Supercoze",
+                "eventTime": "05:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=5lDSan2cb8g"
+            },
+            {
+                "eventName": "UFO Baby",
+                "eventTime": "06:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=3DWucbMB77U"
+            },
+            {
+                "eventName": "Sweet Marilyn",
+                "eventTime": "07:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=RlWeIBBlMTA"
+            },
+            {
+                "eventName": "Bonita Fishwife",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=vAFeloNgPKs"
+            },
+            {
+                "eventName": "Champion Reggae Dance Party",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=TsrKloxhfaw"
+            }
+        ]
+    },
+    {
+        "venue": "The Regency Ballroom",
+        "lat": 37.7878652,
+        "lng": -122.4216065,
+        "url": "theregencyballroom.com",
+        "events": []
+    },
+    {
+        "venue": "The Riptide",
+        "lat": 37.7416169,
+        "lng": -122.505334,
+        "url": "riptidesf.com",
+        "events": []
+    },
+    {
+        "venue": "The Saloon",
+        "lat": 37.79853554362175,
+        "lng": -122.40711857218636,
+        "url": "thesaloonsf.com",
+        "events": [
+            {
+                "eventName": "Blues Power",
+                "eventTime": "08:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=SyVhBfIFbiQ"
+            },
+            {
+                "eventName": "Joe Savage",
+                "eventTime": "09:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=FfweD19oUUA"
+            },
+            {
+                "eventName": "The Blazers",
+                "eventTime": "10:00 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=OPJ54-hphss"
+            }
+        ]
+    },
+    {
+        "venue": "The Savoy Tivoli",
+        "lat": 37.8003066,
+        "lng": -122.40744169,
+        "url": "savoytivoli.com",
+        "events": []
+    },
+    {
+        "venue": "The Warfield",
+        "lat": 37.78266143798828,
+        "lng": -122.4101791381836,
+        "url": "thewarfieldtheatre.com",
+        "events": []
+    },
+    {
+        "venue": "Twin Peaks Stage",
+        "lat": 37.76972579956055,
+        "lng": -122.48307037353516,
+        "url": "www.sfoutsidelands.com",
+        "events": [
+            {
+                "eventName": "Magnus Ferrell",
+                "eventTime": "12:45 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Wdsis7yiRGg"
+            },
+            {
+                "eventName": "sosocamo",
+                "eventTime": "02:10 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=E1YFTIWMkIc"
+            },
+            {
+                "eventName": "DESTIN CONRAD",
+                "eventTime": "03:40 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=OOdoiz4AOzw"
+            },
+            {
+                "eventName": "kwn",
+                "eventTime": "05:15 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=h0m20CpYfV4"
+            },
+            {
+                "eventName": "Mariah the Scientist",
+                "eventTime": "06:50 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=Jx9h3iWudTU"
+            },
+            {
+                "eventName": "Baby Keem",
+                "eventTime": "08:40 PM",
+                "eventPrice": "",
+                "eventUrl": "https://www.youtube.com/watch?v=8sAVQWKgMjg"
+            }
+        ]
+    }
+]

@@ -2,7 +2,8 @@
  * Pedestrians — a night-out crowd on the sidewalks outside the venue.
  *
  * People walk both ways along both sidewalks (arrival.planArrival works out where those are),
- * and a short line waits under the marquee. Low-poly and flat-shaded like the vehicles: box
+ * and a short line waits under the marquee. Sometimes a few of the line are dancing to the
+ * song, on its beat: arms-up pumping, a side-step twist, or a shoulder bounce. Low-poly and flat-shaded like the vehicles: box
  * torso, head, two legs and two arms that swing as they walk.
  *
  * Person frame: +y forward, +z up, feet on the ground at the origin.
@@ -24,8 +25,9 @@ export class Crowd {
      * @param {{along, near, far, facade}} street  from arrival.planArrival
      * @param {Function} heightAt  (x, y) => ground metres
      * @param {number} seed
+     * @param {{bpm: number}|null} dance  when set, a few of the line dance at this tempo
      */
-    constructor(THREE, street, heightAt, seed = 1) {
+    constructor(THREE, street, heightAt, seed = 1, dance = null) {
         this.THREE = THREE;
         this.street = street;
         this.heightAt = heightAt;
@@ -50,17 +52,29 @@ export class Crowd {
         walkers(street.near, NEAR_WALKERS);
         walkers(street.far, FAR_WALKERS);
 
-        // The line for the door, along the building, just past the marquee.
+        // The line for the door, along the building under the marquee, in shot from across
+        // the street.
+        const queueStart = this.people.length;
         for (let i = 0; i < QUEUE; i++) {
             this.people.push({
                 ...this.person(rand),
                 origin: street.near,
-                offset: 7 + i * 0.85 + rand() * 0.2,
+                offset: -2.6 + i * 0.85 + rand() * 0.2,
                 lateral: -1.2 + (rand() - 0.5) * 0.3,
                 dir: -1,
                 speed: 0,
                 phase: rand() * Math.PI * 2,
             });
+        }
+
+        this.beatsPerSecond = dance ? dance.bpm / 60 : 0;
+        if (dance) {
+            const line = this.people.slice(queueStart);
+            const count = 2 + Math.floor(rand() * 3);
+            for (let i = 0; i < count && line.length; i++) {
+                const p = line.splice(Math.floor(rand() * line.length), 1)[0];
+                p.dance = Math.floor(rand() * 3);
+            }
         }
     }
 
@@ -75,6 +89,10 @@ export class Crowd {
             p.root.position.set(x, y, this.heightAt(x, y));
             const fx = ax * p.dir, fy = ay * p.dir;
             p.root.rotation.z = Math.atan2(-fx, fy);
+            if (p.dance != null) {
+                this.dance(p, t);
+                continue;
+            }
             // Walk cycle; the queue only shifts its weight.
             const stride = p.speed ? Math.sin(t * p.speed * 5.2 + p.phase) * 0.55 : 0;
             p.legL.rotation.x = stride;
@@ -83,6 +101,39 @@ export class Crowd {
             p.armR.rotation.x = stride * 0.8;
             p.root.position.z += p.speed ? Math.abs(Math.cos(t * p.speed * 5.2 + p.phase)) * 0.04 : 0;
             if (!p.speed) p.root.rotation.z += Math.sin(t * 0.7 + p.phase) * 0.15;
+        }
+    }
+
+    /** One dancer at time t, facing the street, moving on the beat. */
+    dance(p, t) {
+        // Face across the road, towards the camera parked opposite.
+        const [ax, ay] = this.street.along;
+        p.root.rotation.z = Math.atan2(-ay, -ax);
+        const beat = t * this.beatsPerSecond + p.phase / (2 * Math.PI);
+        const on = Math.sin(beat * Math.PI * 2);           // one cycle per beat
+        const bounce = Math.abs(Math.sin(beat * Math.PI));  // a dip on every beat
+        if (p.dance === 0) {
+            // Arms up, pumping on the beat.
+            p.armL.rotation.x = 2.7 + on * 0.35;
+            p.armR.rotation.x = 2.7 - on * 0.35;
+            p.legL.rotation.x = p.legR.rotation.x = 0;
+            p.root.position.z += bounce * 0.12;
+        } else if (p.dance === 1) {
+            // Side step and twist, a step every beat.
+            const half = Math.sin(beat * Math.PI);
+            p.root.rotation.z += half * 0.45;
+            p.legL.rotation.x = half * 0.35;
+            p.legR.rotation.x = -half * 0.35;
+            p.armL.rotation.x = 0.9 - on * 0.4;
+            p.armR.rotation.x = 0.9 + on * 0.4;
+            p.root.position.z += bounce * 0.05;
+        } else {
+            // Shoulder bounce, nodding along.
+            p.armL.rotation.x = 0.5 + bounce * 0.5;
+            p.armR.rotation.x = 0.5 + bounce * 0.5;
+            p.legL.rotation.x = p.legR.rotation.x = 0;
+            p.root.position.z += bounce * 0.07;
+            p.root.rotation.z += on * 0.12;
         }
     }
 

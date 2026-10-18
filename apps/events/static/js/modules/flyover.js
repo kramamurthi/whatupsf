@@ -1,5 +1,11 @@
 /**
  * Flyover — the city as green vector lines, and the flight from one venue to the next.
+ * The Golden Gate Bridge and Sutro Tower are the exceptions, in their own International
+ * Orange (landmarks.js). The bay is translucent blue water (water.js). Those three — the
+ * water and the two landmarks — are the only things lit, by the real sun (sun.js).
+ *
+ * Besides the venue flight there are scenic flights (scenic.js), unlocked by listening:
+ * a helix round Sutro Tower, and a sail under the Golden Gate.
  *
  * Two modes share one WebGL canvas:
  *
@@ -30,6 +36,10 @@ import { Marquee, billing } from './marquee.js';
 import { Traffic } from './vehicles.js';
 import { Crowd } from './pedestrians.js';
 import { fetchRoute } from './route.js';
+import { landmarkLines, landmarkMaterial, lightLandmarks } from './landmarks.js';
+import { Water } from './water.js';
+import { sunPosition, sunLight, lightingDate } from './sun.js';
+import { sutroScan, sailUnderBridge } from './scenic.js';
 import { SELECTED } from './markers.js';
 
 const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
@@ -38,6 +48,7 @@ const DATA_URL = '/static/data/sf_cityscape.bin?v=20261013a';
 const FOV_DEG = 55;
 const PHOSPHOR = 0x39ff6a;
 const ROUTE = 0xc8ffd6;
+const SEABED = 0x2a8fd0;
 
 // Brightness per layer: [overview, flight].
 const LEVELS = {
@@ -45,15 +56,31 @@ const LEVELS = {
     buildings: [0.05, 0.65],
     route: [0.9, 1.0],
     beacon: [0.9, 1.0],
+    landmarks: [0.3, 1.0],
+    seabed: [0, 0.22],
 };
+const WATER_LEVELS = [0.4, 1.0];
+// Water hazes out later than the line work: open water is what reads at a distance.
+const WATER_FOG = 2.5;
+const LIGHT_REFRESH_MS = 60000;   // the sun moves slowly; re-read it once a minute at most
+const SCENIC_INTRO_MS = 3600;     // from the map down to the start of a scenic flight
+// The bridge and Sutro Tower are seen from all over the city, so their haze starts this many
+// times further out than everything else's.
+const LANDMARK_FOG = 4;
 
-const INTRO_MS = 3200;        // map rotates away and the camera takes up its 2000ft hold
+// The whole flight takes FLIGHT_S, whatever the distance: the fixed stages below, and the
+// dive-and-run between them flies at whatever speed fills the rest.
+const FLIGHT_S = 24;
+const INTRO_MS = 2400;        // map rotates away and the camera takes up its 2000ft hold
 const ARRIVE_LEAD_M = 60;     // the flight hands over to the arrival this far from the end
-const COAST_MS = 3800;        // overshoot and settle in front of the marquee
-const HOLD_MS = 3400;         // look at the bill
-const LIFT_MS = 6400;         // sink to the pavement, then rocket up to 2000ft over the venue
-const LAND_MS = 3600;         // climb from 2000ft to the map's own scale, map fades back
+const COAST_MS = 3000;        // overshoot and settle in front of the marquee
+const HOLD_MS = 2400;         // look at the bill
+const LIFT_MS = 4800;         // sink to the pavement, then rocket up to 2000ft over the venue
+const LAND_MS = 3000;         // climb from 2000ft to the map's own scale, map fades back
+const RUN_S = FLIGHT_S - (INTRO_MS + COAST_MS + HOLD_MS + LIFT_MS + LAND_MS) / 1000;
 const SKIP_LAND_MS = 1400;
+const DANCE_CHANCE = 0.2;     // share of arrivals where some of the line is dancing
+const DEFAULT_BPM = 120;
 const NIGHT = 0x07090d;
 const lerp = (a, b, t) => a + (b - a) * t;
 const smoothstep = (a, b, t) => {
@@ -137,12 +164,16 @@ export class Flyover {
         this.camera.rotation.order = 'ZXY';
 
         // Only the solid props (cars, marquee) are lit or fogged by Three.js itself; the line
-        // work does its own fog in the shader.
+        // work does its own fog in the shader. Their light is fixed: the sun is only for the
+        // water and the two landmarks.
         this.scene.add(new THREE.AmbientLight(0xffffff, 1.2));
         const key = new THREE.DirectionalLight(0xdfe8ff, 1.8);
         key.position.set(-0.4, -0.6, 1);
         this.scene.add(key);
         this.scene.fog = new THREE.Fog(NIGHT, 1e8, 2e8);
+
+        this.water = new Water(THREE, city);
+        this.scene.add(this.water.mesh);
 
         this.shared = {
             uTerrain: { value: 0 },
@@ -156,7 +187,17 @@ export class Flyover {
             route: this.material(ROUTE, new THREE.Vector3(1, 1, 1)),
             beacon: this.material(SELECTED, new THREE.Vector3(1, 1, 1)),
             origin: this.material(PHOSPHOR, new THREE.Vector3(1, 1, 1)),
+            landmarks: landmarkMaterial(THREE, this.shared),
+            seabed: this.material(SEABED, new THREE.Vector3(1, 1, 1)),
         };
+        // Own fog uniforms, so the landmarks stay on the skyline after the buildings have hazed out.
+        this.landmarkFog = this.materials.landmarks.uniforms;
+
+        // Seen through the water, so drawn before it.
+        const bed = this.water.seabedLines();
+        const seabed = this.lines(bed.position, bed.base, this.materials.seabed, THREE.Float32BufferAttribute);
+        seabed.renderOrder = -2;
+        this.scene.add(seabed);
 
         const terrain = city.terrainLines();
         this.scene.add(this.lines(terrain.position, terrain.base, this.materials.grid, THREE.Int16BufferAttribute));
@@ -170,6 +211,13 @@ export class Flyover {
                 Math.hypot(1000 / Math.SQRT2 + 200, chunk.maxTop / 2));
             this.scene.add(obj);
         }
+
+        const marks = landmarkLines((x, y) => city.heightAt(x, y));
+        const landmarks = this.lines(marks.position, marks.base, this.materials.landmarks, THREE.Float32BufferAttribute);
+        landmarks.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(marks.normal, 3));
+        // Positions are heights above base, so Three.js's own bounds would be wrong in flight.
+        landmarks.frustumCulled = false;
+        this.scene.add(landmarks);
 
         this.flightLayers = new THREE.Group();
         this.scene.add(this.flightLayers);
@@ -190,6 +238,7 @@ export class Flyover {
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.skip(); });
 
         this.ready = true;
+        this.updateLight(true);
         this.applyLevels();
         this.renderOverview();
         requestAnimationFrame(() => this.canvas.classList.add('is-in'));
@@ -269,10 +318,21 @@ export class Flyover {
         this.camera.rotation.set(tilt, 0, -heading, 'ZXY');
         // Fog only in flight: distance haze is how vector graphics show depth, and without it
         // a few thousand far-off rooflines add up to a solid bar of light on the horizon.
-        const near = 140 + agl * 1.7;
-        const far = 950 + agl * 5.6;
+        // Scenic flights see further than a street-level run: they haze as if higher up.
+        const haze = Math.max(agl, this.hazeFloor || 0);
+        const near = 140 + haze * 1.7;
+        const far = 950 + haze * 5.6;
         this.shared.uFogNear.value = this.scene.fog.near = lerp(1e8, near, this.mix);
         this.shared.uFogFar.value = this.scene.fog.far = lerp(2e8, far, this.mix);
+        this.landmarkFog.uFogNear.value = lerp(1e8, near * LANDMARK_FOG, this.mix);
+        this.landmarkFog.uFogFar.value = lerp(2e8, far * LANDMARK_FOG, this.mix);
+        this.updateLight();
+        this.water.update(this.light, {
+            time: performance.now() / 1000,
+            opacity: lerp(WATER_LEVELS[0], WATER_LEVELS[1], this.mix),
+            fogNear: lerp(1e8, near * WATER_FOG, this.mix),
+            fogFar: lerp(2e8, far * WATER_FOG, this.mix),
+        });
         if (this.flying) {
             const t = (performance.now() - this.flightStart) / 1000;
             this.props.traffic?.update(t);
@@ -282,6 +342,15 @@ export class Flyover {
         this.renderer.render(this.scene, this.camera);
     }
 
+    /** Re-read the sun (at most once a minute) and light the water and landmarks with it. */
+    updateLight(force = false) {
+        const now = performance.now();
+        if (!force && now - this.lightAt < LIGHT_REFRESH_MS) return;
+        this.lightAt = now;
+        this.light = sunLight(sunPosition(lightingDate()));
+        lightLandmarks(this.materials.landmarks, this.light);
+    }
+
     // --- flight -----------------------------------------------------------------
 
     /**
@@ -289,33 +358,60 @@ export class Flyover {
      * is back. A newer call supersedes an older one mid-air, starting from wherever the
      * camera is.
      *
-     * @param {{lat, lng, venue}} from
-     * @param {{lat, lng, venue}} to
+     * @param {{lat, lng, venue}} from  a venue, or the user's own position
+     * @param {{lat, lng, venue, bpm}} to
+     * @param {Function} [onMix]  called with 0..1 as the old song should give way to the new:
+     *   the old one carries the take-off, they cross over during the run, and the new one
+     *   is at full strength by the time the marquee comes into view.
+     * @param {Function} [onPhase]  called with ('depart' | 'run' | 'arrive' | 'lift' | 'land' |
+     *   'done', info) as each stage begins; a skipped flight goes straight to 'land'. 'depart'
+     *   carries the route, if one was found; 'done' says whether the flight was redirected.
+     * @param {string} [costing]  routing mode, 'auto' or 'pedestrian'
      */
-    async fly(from, to) {
+    async fly(from, to, { onMix = () => {}, onPhase = () => {}, costing = 'auto' } = {}) {
         const id = ++this.flightId;
+        this.onMix = onMix;
+        this.onPhase = onPhase;
+        this.costing = costing;
+        this.mixed = 0;
+        // Reset before the route lookup, so a skip that lands while it is in progress counts.
+        this.skipped = false;
+        this.landOn = null;
+        this.busy = true;
         try {
             await this.flight(id, from, to);
         } catch (err) {
-            // Whatever broke, never leave the user staring at a hidden map.
+            // Whatever broke, never leave the user staring at a hidden map, or two songs.
+            this.setMix(1);
             if (id === this.flightId && this.flying) this.exitFlight();
             throw err;
+        } finally {
+            if (id === this.flightId) this.busy = false;
         }
     }
 
+    setMix(m) {
+        this.mixed = Math.max(this.mixed, m);
+        this.onMix(this.mixed);
+    }
+
     async flight(id, from, to) {
-        const route = await fetchRoute(this.stadiaKey, from, to);
+        const route = await fetchRoute(this.stadiaKey, from, to, { costing: this.costing });
         if (id !== this.flightId) return;
 
         // Straight line if routing is unavailable: still a flight, just not along streets.
         const latlngs = route ? route.points : [[from.lat, from.lng], [to.lat, to.lng]];
         this.mm.showRoute(latlngs, to.venue);
-        if (!this.canFly) return;
+        if (!this.canFly) {
+            await this.animate(id, 3000, (t) => this.setMix(t), { render: false, skippable: false });
+            return;
+        }
 
         const local = [toLocal(from.lat, from.lng), ...latlngs.map(([a, b]) => toLocal(a, b)), toLocal(to.lat, to.lng)];
         const path = new FlightPath(local, (x, y) => this.city.heightAt(x, y));
         const endS = path.length - ARRIVE_LEAD_M;
-        const timeline = path.timeline(endS);
+        this.bpm = to.bpm || DEFAULT_BPM;
+        const timeline = path.timeline(endS, { seconds: RUN_S });
         const size = this.mm.map.getSize();
         const plan = planArrival({
             venue: local[local.length - 1],
@@ -327,12 +423,20 @@ export class Flyover {
         this.buildFlightLayers(local, path);
         this.buildProps(local, plan, to);
         this.target = { ...to, route };
+        // The props bring new shaders; get them built and drawn once before the clock starts,
+        // or the intro's first frame stalls on them and the map snaps away instead of
+        // swinging. Drawn from the overview pose, where a car or a marquee is under a pixel.
+        await this.renderer.compileAsync(this.scene, this.camera);
+        if (id !== this.flightId) return;
+        this.renderer.render(this.scene, this.camera);
 
         this.enterFlight();
-        this.skipped = false;
-        this.landOn = null;
         this.beaconFade = 1;
         this.flightStart = performance.now();
+        // Every stage is scheduled from take-off, so a slow frame in one is made up in the
+        // next rather than pushing the whole flight later.
+        this.stageEnd = this.flightStart;
+        this.onPhase('depart', { route });
 
         // 3. Swing the map away and take up the 2000ft hold behind the source.
         const startPose = this.pose;
@@ -344,18 +448,21 @@ export class Flyover {
             this.pose = lerpPose(startPose, hold, e);
             this.mix = lerp(startMix, 1, e);
             this.setMapOpacity(startOpacity * (1 - Math.min(1, t * 2.2)));
+            this.setMix(0);
             this.updateHud(path, 0);
-        });
+        }, { scheduled: true });
         if (!ok) return;
 
         // 4. The dive and the street-level run, braking as the venue comes up.
         if (!this.skipped) {
+            this.onPhase('run');
             const seconds = timeline.duration;
             const flown = await this.animate(id, seconds * 1000, (t) => {
                 const s = timeline.sAt(t * seconds);
                 this.pose = path.poseAt(s);
+                this.setMix(smoothstep(0.05, 0.8, t));
                 this.updateHud(path, s);
-            });
+            }, { scheduled: true });
             if (!flown) return;
         }
 
@@ -369,28 +476,106 @@ export class Flyover {
             const lookFrom = { x: ahead.x, y: ahead.y, z: ahead.ground };
             // The map is hidden; centre it now so its tiles are loaded by the time it returns.
             this.mm.centerOn([to.lat, to.lng]);
+            this.onPhase('arrive');
             const total = COAST_MS + HOLD_MS;
             const parked = await this.animate(id, total, (t) => {
                 const sec = (t * total) / 1000;
                 this.pose = coastPose(plan, from, velocity, lookFrom, sec);
+                this.setMix(1);
                 this.beaconFade = 1 - 0.9 * smoothstep(0, 2, sec);
                 this.updateHud(path, path.length);
-            });
+            }, { scheduled: true });
             if (!parked) return;
         }
 
         // 6. Lift off, straight up, turning north and looking down as it climbs.
         if (!this.skipped) {
             const base = this.pose;
+            this.onPhase('lift');
             const lifted = await this.animate(id, LIFT_MS, (t) => {
                 this.pose = liftPose(plan, base, t);
                 this.beaconFade = lerp(0.1, 1, smoothstep(0.3, 1, t));
                 this.updateHud(path, path.length);
-            });
+            }, { scheduled: true });
             if (!lifted) return;
         }
 
-        await this.land(id, this.landOn || to, this.skipped ? SKIP_LAND_MS : LAND_MS);
+        // Redirected mid-flight: the route drawn was to somewhere the music no longer is.
+        const redirected = !!this.landOn && this.landOn.venue !== to.venue;
+        if (redirected) this.mm.clearRoute();
+        this.onPhase('land');
+        await this.land(id, this.landOn || to, this.skipped ? SKIP_LAND_MS : LAND_MS, !this.skipped);
+        if (id === this.flightId) this.onPhase('done', { redirected });
+    }
+
+    /**
+     * A scenic flight — 'sutro' or 'sail' — that comes back down to the map over `to`, the
+     * venue whose music is playing. Same rules as fly(): a newer flight supersedes it, a tap
+     * or Escape cuts to the landing, and onPhase hears 'depart', 'land' and 'done'.
+     */
+    async scenic(kind, to, { onPhase = () => {} } = {}) {
+        const id = ++this.flightId;
+        this.onMix = () => {};
+        this.onPhase = onPhase;
+        this.mixed = 0;
+        this.skipped = false;
+        this.landOn = null;
+        this.busy = true;
+        try {
+            const tour = kind === 'sail' ? sailUnderBridge() : sutroScan(this.city, this.light);
+            this.clearProps();
+            this.clearFlightLayers();
+            this.target = { venue: tour.label };
+            this.bpm = to.bpm || DEFAULT_BPM;
+            this.hazeFloor = tour.haze;
+            this.enterFlight();
+            this.beaconFade = 1;
+            this.flightStart = performance.now();
+            this.stageEnd = this.flightStart;
+            this.onPhase('depart');
+
+            // Down from the map to the first pose. Height moves geometrically, so the long
+            // drop reads as a steady descent rather than a plunge at the end.
+            const startPose = this.pose;
+            const startMix = this.mix;
+            const startOpacity = this.mapOpacity;
+            const first = tour.poseAt(0);
+            const ok = await this.animate(id, SCENIC_INTRO_MS, (t) => {
+                const e = easeInOut(t);
+                this.pose = lerpPose(startPose, first, e);
+                // Clear the hills on the way, until the last stretch onto the first pose.
+                const ground = this.city.heightAt(this.pose.x, this.pose.y);
+                const clear = (ground + 80) * (1 - smoothstep(0.8, 1, t));
+                this.pose.z = Math.max(startPose.z * Math.pow(first.z / startPose.z, e), clear);
+                this.pose.agl = this.pose.z - ground;
+                this.mix = lerp(startMix, 1, e);
+                this.setMapOpacity(startOpacity * (1 - Math.min(1, t * 2.2)));
+                this.updateScenicHud(tour);
+            }, { scheduled: true });
+            if (!ok) return;
+
+            if (!this.skipped) {
+                const seconds = tour.duration;
+                const flown = await this.animate(id, seconds * 1000, (t) => {
+                    this.pose = tour.poseAt(t * seconds);
+                    this.updateScenicHud(tour);
+                }, { scheduled: true });
+                if (!flown) return;
+            }
+
+            this.hazeFloor = 0;
+            this.onPhase('land');
+            await this.land(id, this.landOn || to, this.skipped ? SKIP_LAND_MS : LAND_MS, !this.skipped);
+            if (id === this.flightId) this.onPhase('done');
+        } catch (err) {
+            if (id === this.flightId && this.flying) this.exitFlight();
+            throw err;
+        } finally {
+            if (id === this.flightId) {
+                this.busy = false;
+                this.hazeFloor = 0;
+            }
+        }
     }
 
     /** The marquee and its crowd at the destination, and traffic along the route. */
@@ -401,7 +586,9 @@ export class Flyover {
         const marquee = new Marquee(this.THREE, billing(venue), to.venue);
         marquee.place(plan.marquee);
         const traffic = new Traffic(this.THREE, local, heightAt);
-        const crowd = new Crowd(this.THREE, plan.street, heightAt, Math.round(plan.venue.x * 7 + plan.venue.y));
+        // Most nights the line just waits; one arrival in five, some of it is dancing.
+        const dance = Math.random() < DANCE_CHANCE ? { bpm: to.bpm || DEFAULT_BPM } : null;
+        const crowd = new Crowd(this.THREE, plan.street, heightAt, Math.round(plan.venue.x * 7 + plan.venue.y), dance);
         this.scene.add(marquee.group, traffic.group, crowd.group);
         this.props = { marquee, traffic, crowd };
     }
@@ -415,13 +602,15 @@ export class Flyover {
     }
 
     /** Keep climbing until the 3D view is the 2D map, then hand back to Leaflet. */
-    async land(id, to, duration) {
+    async land(id, to, duration, scheduled = false) {
         this.mm.centerOn([to.lat, to.lng]);
         const finalPose = this.overviewPose();
         const startPose = this.pose;
         const startMix = this.mix;
         const startFade = this.beaconFade;
+        const startMixed = this.mixed;
         const ok = await this.animate(id, duration, (t) => {
+            this.setMix(lerp(startMixed, 1, Math.min(1, t * 2)));
             // The camera arrives a little early and holds, so the crossfade happens over
             // views that already match. Height moves geometrically: every doubling of
             // altitude takes the same time, which is what reads as a steady zoom out.
@@ -431,7 +620,7 @@ export class Flyover {
             this.mix = startMix * (1 - smoothstep(0.1, 1, t));
             this.beaconFade = lerp(startFade, 1, e);
             this.setMapOpacity(smoothstep(0.42, 0.95, t));
-        }, { skippable: false });
+        }, { skippable: false, scheduled });
         if (!ok) return;
         this.exitFlight();
     }
@@ -446,7 +635,7 @@ export class Flyover {
      * music has moved somewhere else mid-flight and the map should follow the music.
      */
     skip(landOn = null) {
-        if (!this.flying) return;
+        if (!this.flying && !this.busy) return;
         this.skipped = true;
         if (landOn) this.landOn = landOn;
     }
@@ -454,17 +643,22 @@ export class Flyover {
     /**
      * Run a frame callback over `duration`. Resolves true when it completes or is skipped
      * (the caller moves on), false when a newer flight has taken over (the caller stops).
+     * `scheduled` stages start where the previous scheduled stage was due to end (this.stageEnd),
+     * not whenever this one happens to get going.
      */
-    animate(id, duration, frame, { skippable = true } = {}) {
+    animate(id, duration, frame, { skippable = true, render = true, scheduled = false } = {}) {
         return new Promise((resolve) => {
-            const start = performance.now();
+            const start = scheduled ? this.stageEnd : performance.now();
+            if (scheduled) this.stageEnd += duration;
             const tick = () => {
                 if (id !== this.flightId) return resolve(false);
                 if (skippable && this.skipped) return resolve(true);
                 const t = Math.min(1, (performance.now() - start) / duration);
                 frame(t);
-                this.applyLevels();
-                this.draw();
+                if (render) {
+                    this.applyLevels();
+                    this.draw();
+                }
                 if (t < 1) requestAnimationFrame(tick);
                 else resolve(true);
             };
@@ -496,13 +690,17 @@ export class Flyover {
         this.renderOverview();
     }
 
-    /** Route line draped 3m over the ground, plus a beacon at each venue. */
-    buildFlightLayers(local, path) {
-        const T = this.THREE;
+    clearFlightLayers() {
         for (const child of [...this.flightLayers.children]) {
             child.geometry.dispose();
             this.flightLayers.remove(child);
         }
+    }
+
+    /** Route line draped 3m over the ground, plus a beacon at each venue. */
+    buildFlightLayers(local, path) {
+        const T = this.THREE;
+        this.clearFlightLayers();
 
         // Densify so the line follows the terrain rather than cutting through hills.
         const pos = [];
@@ -549,10 +747,12 @@ export class Flyover {
             <div class="flyhud__dest"></div>
             <div class="flyhud__row"><span>ALT</span><b class="flyhud__alt"></b></div>
             <div class="flyhud__row"><span>DST</span><b class="flyhud__dst"></b></div>
+            <div class="flyhud__row"><span>BPM</span><b class="flyhud__bpm"></b></div>
             <div class="flyhud__hint">TAP TO SKIP</div>`;
         this.hudDest = el.querySelector('.flyhud__dest');
         this.hudAlt = el.querySelector('.flyhud__alt');
         this.hudDst = el.querySelector('.flyhud__dst');
+        this.hudBpm = el.querySelector('.flyhud__bpm');
         return el;
     }
 
@@ -562,6 +762,17 @@ export class Flyover {
         this.hudAlt.textContent = `${String(Math.min(ft, 9999)).padStart(4, '0')} FT`;
         const miles = Math.max(0, path.length - Math.max(s, path.sourceS)) / 1609.34;
         this.hudDst.textContent = `${miles.toFixed(2)} MI`;
+        this.hudBpm.textContent = String(this.bpm || DEFAULT_BPM);
+    }
+
+    /** The scenic flights measure distance to their landmark instead of along a route. */
+    updateScenicHud(tour) {
+        this.hudDest.textContent = `▸ ${tour.label}`;
+        const ft = Math.max(0, Math.round(this.pose.agl / 0.3048));
+        this.hudAlt.textContent = `${String(Math.min(ft, 9999)).padStart(4, '0')} FT`;
+        const miles = Math.hypot(this.pose.x - tour.focus[0], this.pose.y - tour.focus[1]) / 1609.34;
+        this.hudDst.textContent = `${miles.toFixed(2)} MI`;
+        this.hudBpm.textContent = String(this.bpm || DEFAULT_BPM);
     }
 }
 

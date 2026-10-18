@@ -88,6 +88,7 @@ class Bands(models.Model):
     media_url = models.CharField(max_length=255)
     image_url = models.CharField(max_length=255)
     descriptions = models.TextField()
+    bpm = models.SmallIntegerField(blank=True, null=True)  # added 2026-10; paces the flyover
 
     class Meta:
         managed = False

@@ -1,5 +1,6 @@
 /**
- * Route — the fastest driving route between two venues, from Stadia's routing API.
+ * Route — the fastest route between two points (driving, or walking to a show nearby),
+ * from Stadia's routing API.
  *
  * Stadia is the basemap's provider and routes over the same OpenStreetMap roads that are
  * drawn underneath, so the line lands on the streets you can see. The key is the same
@@ -30,10 +31,11 @@ export function decodePolyline6(str) {
 }
 
 /**
+ * @param {string} [costing]  'auto' between venues; 'pedestrian' from the user to a show nearby
  * @returns {Promise<{points: Array<[number, number]>, miles: number, minutes: number}|null>}
  *   null when no route could be had; callers should fall back rather than fail.
  */
-export async function fetchRoute(apiKey, from, to, { timeoutMs = 6000 } = {}) {
+export async function fetchRoute(apiKey, from, to, { timeoutMs = 6000, costing = 'auto' } = {}) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
@@ -42,7 +44,7 @@ export async function fetchRoute(apiKey, from, to, { timeoutMs = 6000 } = {}) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 locations: [{ lat: from.lat, lon: from.lng }, { lat: to.lat, lon: to.lng }],
-                costing: 'auto',
+                costing,
                 units: 'miles',
                 directions_type: 'none',
             }),
