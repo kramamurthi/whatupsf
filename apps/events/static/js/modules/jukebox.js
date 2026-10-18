@@ -11,8 +11,15 @@
  * There are two players, so one song can crossfade into the next (see crossfadeTo). Only the
  * active one speaks for the jukebox: its state drives play/pause and auto-advance, while the
  * other is either silent or fading out.
+ *
+ * `playing` is what the active player is doing this instant; `wanted` is whether the listener
+ * wants music. They differ every time a track changes — a freshly loaded player reports
+ * unstarted, buffering or ended before it plays — so every "carry on playing" decision reads
+ * `wanted`, never `playing`.
  */
 
+// How long a player asked to play may sit there not playing before the jukebox steps in.
+const STALL_MS = 4000;
 const YT_ID = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
 
 /** Pull a YouTube video id out of a media URL, or null if it is not a YouTube link. */
@@ -69,10 +76,14 @@ export class Jukebox {
         this.history = [];
         this.players = [null, null];
         this.ready = [false, false];
+        this.played = [false, false];   // has this player ever actually started
+        this.refused = [false, false];  // has the browser refused to start it
         this.active = 0;
         this.fade = null;
         this.playing = false;
+        this.wanted = false;
         this.pendingPlay = false;
+        this.stallTimer = null;
     }
 
     get player() {
@@ -120,14 +131,9 @@ export class Jukebox {
         if (this.index !== -1 && this.index !== index) this.history.push(this.index);
         this.index = index;
         this.onChange(this.current);
-        if (this.playerReady) {
-            // cueVideoById loads without playing, so selecting a track never makes noise on
-            // its own — the first play has to be a real user action.
-            if (play) this.player.loadVideoById(this.current.videoId);
-            else this.player.cueVideoById(this.current.videoId);
-        } else {
-            this.pendingPlay = play;
-        }
+        // cueVideoById loads without playing, so selecting a track never makes noise on its
+        // own — the first play has to be a real user action.
+        this._load(play);
     }
 
     /**
@@ -144,7 +150,7 @@ export class Jukebox {
         if (!pool.length) return null;
         const pick = pool[Math.floor(Math.random() * pool.length)];
         if (crossfade) return this.crossfadeTo(pick);
-        this.select(pick, { play: this.playing });
+        this.select(pick, { play: this.wanted });
         return null;
     }
 
@@ -156,25 +162,25 @@ export class Jukebox {
                 const back = (this.index - 1 + this.tracks.length) % this.tracks.length;
                 this.index = back;
                 this.onChange(this.current);
-                this._load(this.playing);
+                this._load(this.wanted);
             }
             return;
         }
         this.index = this.history.pop();
         this.onChange(this.current);
-        this._load(this.playing);
+        this._load(this.wanted);
     }
 
     /**
      * Select a track and, if music is playing, bring it in over the current one on the other
      * player instead of cutting. Returns a fade controller — `set(m)` with m from 0 (all old)
      * to 1 (all new), `finish()` to jump to the end — or null when it simply cut (nothing
-     * was playing, or the second player is not ready).
+     * was wanted, or the second player is not ready).
      */
     crossfadeTo(index) {
         const other = 1 - this.active;
-        if (!this.playing || !this.ready[other] || index < 0 || index >= this.tracks.length) {
-            this.select(index, { play: this.playing });
+        if (!this.wanted || !this.ready[other] || this.refused[other] || index < 0 || index >= this.tracks.length) {
+            this.select(index, { play: this.wanted });
             return null;
         }
         this.fade?.finish();
@@ -186,6 +192,7 @@ export class Jukebox {
         incoming.loadVideoById(this.current.videoId);
         // The incoming player is the jukebox's voice from now on; the outgoing one just fades.
         this.active = other;
+        this.watch();
         this.onChange(this.current);
 
         const fade = {
@@ -212,21 +219,58 @@ export class Jukebox {
 
     toggle() {
         if (!this.playerReady || !this.current) {
-            this.pendingPlay = true;
+            this.pendingPlay = this.wanted = true;
             return;
         }
         this.fade?.finish();
+        this.wanted = !this.playing;
         if (this.playing) this.player.pauseVideo();
         else this.player.playVideo();
     }
 
     _load(play) {
+        if (play) this.wanted = true;
         if (!this.playerReady) {
             this.pendingPlay = play;
             return;
         }
-        if (play) this.player.loadVideoById(this.current.videoId);
-        else this.player.cueVideoById(this.current.videoId);
+        if (play) {
+            this.player.loadVideoById(this.current.videoId);
+            this.watch();
+        } else {
+            this.player.cueVideoById(this.current.videoId);
+        }
+    }
+
+    /**
+     * After asking a player to play, check it actually did. Browsers can refuse to start a
+     * player the listener never touched (the crossfade's spare, mostly on phones), and it
+     * just sits there cued. Then the song moves to the other player, which has played before,
+     * and later songs cut on that one rather than crossfading onto the refused one again.
+     *
+     * Reads the player's own state: `playing` can still be the outgoing player's.
+     */
+    watch() {
+        clearTimeout(this.stallTimer);
+        const index = this.index;
+        const active = this.active;
+        this.stallTimer = setTimeout(() => {
+            if (!this.wanted || this.index !== index || this.active !== active) return;
+            const state = this.player.getPlayerState?.();
+            if (state === YT.PlayerState.PLAYING) return;
+            if (state === YT.PlayerState.BUFFERING) return this.watch();
+            // Finishing the fade silences the outgoing player and gives it back full volume.
+            this.fade?.finish();
+            if (!this.played[active] && this.played[1 - active]) {
+                this.refused[active] = true;
+                this.player.stopVideo();
+                this.player.setVolume(100);
+                this.active = 1 - active;
+                this.player.loadVideoById(this.current.videoId);
+            } else {
+                this.player.playVideo();
+            }
+        }, STALL_MS);
     }
 
     /**
@@ -249,19 +293,20 @@ export class Jukebox {
                                 this.ready[i] = true;
                                 if (i !== this.active) return;
                                 if (this.current) this._load(this.pendingPlay);
-                                if (this.pendingPlay) this.pendingPlay = false;
+                                this.pendingPlay = false;
                                 resolve(this);
                             },
                             onStateChange: (e) => {
                                 // A fading-out player has no say in what the jukebox is doing.
                                 if (i !== this.active) return;
                                 const playing = e.data === YT.PlayerState.PLAYING;
+                                if (playing) this.played[i] = true;
                                 if (playing !== this.playing) {
                                     this.playing = playing;
                                     this.onPlayState(playing);
                                 }
                                 // Roll on when a track finishes, so the city keeps going.
-                                if (e.data === YT.PlayerState.ENDED) this.next();
+                                if (e.data === YT.PlayerState.ENDED && this.wanted) this.next();
                             },
                             onError: () => {
                                 // A pulled or region-blocked video should not dead-end the jukebox.

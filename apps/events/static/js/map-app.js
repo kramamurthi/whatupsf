@@ -21,10 +21,8 @@ import { Flyover } from './modules/flyover.js';
 import { Briefing } from './modules/briefing.js';
 
 const STADIA_KEY = '1ce6d341-6ad2-4e0e-a58f-9948f9f8d224';
-// The first-play flight is for someone standing in the city; beyond this, skip it.
+// Beyond this, the user is not really in the city, and "nearest" is not worth announcing.
 const TOUR_MAX_M = 12000;
-// Close enough that the route is drawn for walking rather than driving.
-const WALKABLE_M = 2400;
 // How long the first play will wait for the wireframe city to finish loading.
 const TOUR_WAIT_MS = 8000;
 // Scenic flights, unlocked by how many tracks this tab has listened to.
@@ -199,8 +197,8 @@ class WhatUpSFApp {
     }
 
     /**
-     * Play/pause. The first play of a visit, with location shared, is also the tour: a flight
-     * from where the user is standing to the show the map opened on, which is the nearest one.
+     * Play/pause. The first play of a visit is also the tour: in over the Bay Bridge to the
+     * show the map opened on — the nearest one, if location was shared.
      */
     togglePlay() {
         const first = !this.started && !this.jukebox.playing;
@@ -215,23 +213,23 @@ class WhatUpSFApp {
     }
 
     async tour() {
-        const me = this.map.userPosition;
         const track = this.jukebox.current;
-        if (!me || !track || track.lat == null || !this.flyoverLoading) return;
-        const metres = me.distanceTo([track.lat, track.lng]);
-        if (metres > TOUR_MAX_M) return;
+        if (!track || track.lat == null || !this.flyoverLoading) return;
 
         // The city may still be loading if play came quickly; worth a short wait, not a long one.
         await Promise.race([this.flyoverLoading, new Promise((r) => setTimeout(r, TOUR_WAIT_MS))]);
         if (!this.flyover?.canFly || this.flyover.flying || this.jukebox.current !== track) return;
 
+        // Distance is only worth telling someone who is actually in the city.
+        const me = this.map.userPosition;
+        const metres = me ? me.distanceTo([track.lat, track.lng]) : null;
+        const near = metres != null && metres <= TOUR_MAX_M ? metres : null;
         const playable = new Set(this.jukebox.tracks.map((t) => t.venue));
-        this.briefing.start({ track, metres, acts: this.jukebox.count, venues: playable.size });
-        const from = { lat: me.lat, lng: me.lng, venue: 'You' };
+        this.briefing.start({ track, metres: near, acts: this.jukebox.count, venues: playable.size, approach: 'bay-bridge' });
         try {
-            await this.flyover.fly(from, track, {
+            await this.flyover.fly(null, track, {
                 onPhase: (phase, info) => this.briefing.cue(phase, info),
-                costing: metres < WALKABLE_M ? 'pedestrian' : 'auto',
+                approach: 'bay-bridge',
             });
         } catch (err) {
             this.briefing.end();
@@ -314,7 +312,7 @@ class WhatUpSFApp {
         const idx = this.jukebox?.tracks.findIndex((t) => t.venue === venue.venue) ?? -1;
         if (idx >= 0) {
             if (this.jukebox.index !== idx) {
-                this.jukebox.select(idx, { play: this.jukebox.playing });
+                this.jukebox.select(idx, { play: this.jukebox.wanted });
             } else {
                 this.dock.setContext(this.contextFor(this.jukebox.current));
             }

@@ -117,16 +117,16 @@ const FRAGMENT = `
 `;
 
 /**
- * The lit material for landmarkLines(). `shared` carries the terrain switch the rest of the
- * line work uses; fog and opacity are its own.
+ * The lit material for landmarkLines() (and the Bay Bridge, in its own colour). `shared`
+ * carries the terrain switch the rest of the line work uses; fog and opacity are its own.
  */
-export function landmarkMaterial(THREE, shared) {
+export function landmarkMaterial(THREE, shared, color = INTERNATIONAL_ORANGE) {
     return new THREE.ShaderMaterial({
         uniforms: {
             uTerrain: shared.uTerrain,
             // Raw sRGB: this shader writes straight to the screen, so the usual conversion to
             // linear would only darken the paint to maroon.
-            uColor: { value: new THREE.Color().setHex(INTERNATIONAL_ORANGE, THREE.LinearSRGBColorSpace) },
+            uColor: { value: new THREE.Color().setHex(color, THREE.LinearSRGBColorSpace) },
             uLight: { value: new THREE.Color(1, 1, 1) },
             uLightDir: { value: new THREE.Vector3(0, 0, 1) },
             uLightI: { value: 1 },

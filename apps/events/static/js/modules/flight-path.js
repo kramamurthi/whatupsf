@@ -8,6 +8,10 @@
  *   3. Follow the route at 100ft, slowing as the destination comes up.
  * The arrival itself (overshoot, marquee, lift-off) is arrival.js; this ends at the street.
  *
+ * A path can instead start already on the road (`lead: 0`) and ride a `road` — a raised
+ * roadway such as the Bay Bridge — at eye height above its deck, easing back to street level
+ * where the road gives out.
+ *
  * Positions are in cityscape's local metres; altitudes are above the smoothed ground.
  * Orientation is (heading, tilt): heading is a compass bearing in radians, tilt is 0 for
  * looking straight down and π/2 for looking at the horizon.
@@ -23,6 +27,8 @@ const CORNER_SMOOTH_M = 28;             // how much street corners are rounded o
 const GROUND_WINDOW_M = 120;            // look-ahead for hills, so the camera climbs early
 const LOOK_NEAR_M = 140;                // how far ahead it looks when low
 const HEADING_SAMPLE_M = 80;            // stretch of route that defines "direction of travel"
+const ROAD_BLEND_M = 100;               // easing between riding a road and flying the street
+const ROAD_LOOK_M = 300;                // riding a deck, eyes are on the road this far ahead
 
 export const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
@@ -104,8 +110,11 @@ export class FlightPath {
     /**
      * @param {Array<[x, y]>} route  source venue first, destination venue last, local metres
      * @param {Function} heightAt   (x, y) => ground metres
+     * @param {number} [lead]       length of the high hold behind the source; 0 starts on the road
+     * @param {Function} [road]     (x, y) => deck metres, or null off it: ride it, `eye` above
+     * @param {number} [eye]
      */
-    constructor(route, heightAt) {
+    constructor(route, heightAt, { lead = LEG_M, road = null, eye = 4 } = {}) {
         const [sx, sy] = route[0];
 
         // Direction of travel: where the route is heading once it gets going, not the first
@@ -118,13 +127,14 @@ export class FlightPath {
         }
         if (Math.hypot(hx, hy) < 1e-6) { hx = 0; hy = 1; }
         const norm = Math.hypot(hx, hy);
-        const start = [sx - (hx / norm) * LEG_M, sy - (hy / norm) * LEG_M];
+        const start = [sx - (hx / norm) * lead, sy - (hy / norm) * lead];
 
-        const { xs, ys } = resample([start, ...route], STEP_M);
+        const { xs, ys } = resample(lead > 0 ? [start, ...route] : route, STEP_M);
         const n = xs.length;
         this.n = n;
         this.length = (n - 1) * STEP_M;
-        this.sourceS = LEG_M;
+        this.lead = lead;
+        this.sourceS = lead;
 
         // Round off corners, then pin both ends back onto the venues exactly.
         const r = Math.round(CORNER_SMOOTH_M / STEP_M);
@@ -145,11 +155,28 @@ export class FlightPath {
         for (let i = 0; i < n; i++) ground[i] = heightAt(this.x[i], this.y[i]);
         const g = Math.round(GROUND_WINDOW_M / STEP_M);
         this.ground = smooth(runningMax(ground, g), g, 2);
+
+        // Riding a road: the camera's height is the deck plus eye height wherever there is a
+        // deck, street level elsewhere, eased between the two. `riding` is 1 on the deck.
+        if (road) {
+            const target = new Float64Array(n);
+            const on = new Float64Array(n);
+            for (let i = 0; i < n; i++) {
+                const deck = road(this.x[i], this.y[i]);
+                on[i] = deck == null ? 0 : 1;
+                target[i] = deck == null ? this.ground[i] + LOW_M : deck + eye;
+            }
+            const b = Math.round(ROAD_BLEND_M / STEP_M);
+            this.z = smooth(target, b);
+            this.riding = smooth(on, b);
+            this.eye = eye;
+        }
     }
 
     /** Altitude above ground: the dive, then street level to the end. */
     agl(s) {
-        return lerp(HIGH_M, LOW_M, easeInOut(clamp01(s / LEG_M)));
+        if (this.lead <= 0) return LOW_M;
+        return lerp(HIGH_M, LOW_M, easeInOut(clamp01(s / this.lead)));
     }
 
     /**
@@ -164,12 +191,12 @@ export class FlightPath {
      * until the run takes exactly that long, whatever the distance. The start and end speeds
      * stay put, so the hand-offs either side are unchanged.
      */
-    timeline(endS, { accel = 55, startSpeed = 15, endSpeed = 22, tempo = 120, seconds = null } = {}) {
+    timeline(endS, { accel = 55, startSpeed = 15, endSpeed = 22, tempo = 120, seconds = null, speedAt = null } = {}) {
         const base = Math.max(70, Math.min(220, endS / 7));
         const n = Math.max(2, Math.ceil(endS / STEP_M) + 1);
         const ds = endS / (n - 1);
         const build = (cruise, acc) => {
-            const speed = (s) => Math.min(cruise,
+            const speed = (s) => Math.min(speedAt ? speedAt(s) : cruise,
                 Math.sqrt(startSpeed * startSpeed + 2 * acc * s),
                 Math.sqrt(endSpeed * endSpeed + 2 * acc * Math.max(0, endS - s)));
             const times = new Float64Array(n);
@@ -178,7 +205,9 @@ export class FlightPath {
         };
 
         let times;
-        if (seconds) {
+        if (speedAt) {
+            times = build(0, accel);
+        } else if (seconds) {
             // Duration falls monotonically as k rises, so bisect on it (in log space).
             let lo = Math.log(0.02);
             let hi = Math.log(60);
@@ -211,16 +240,22 @@ export class FlightPath {
         const f = Math.max(0, Math.min(this.n - 1, s / STEP_M));
         const i = Math.min(this.n - 2, Math.floor(f));
         const t = f - i;
-        return {
+        const out = {
             x: lerp(this.x[i], this.x[i + 1], t),
             y: lerp(this.y[i], this.y[i + 1], t),
             ground: lerp(this.ground[i], this.ground[i + 1], t),
         };
+        if (this.z) {
+            out.z = lerp(this.z[i], this.z[i + 1], t);
+            out.riding = lerp(this.riding[i], this.riding[i + 1], t);
+        }
+        return out;
     }
 
     /** Camera pose at distance s along the path. */
     poseAt(s) {
         s = Math.max(0, Math.min(this.length, s));
+        if (this.z) return this.ridePose(s);
         const here = this.sample(s);
         const agl = this.agl(s);
         const z = here.ground + agl;
@@ -233,6 +268,17 @@ export class FlightPath {
         if (look.run < 1e-3) look.heading = this.lastHeading ?? 0;
         this.lastHeading = look.heading;
         return { x: here.x, y: here.y, z, heading: look.heading, tilt: look.tilt, agl };
+    }
+
+    /** On a road: eyes on the deck well ahead, easing to the street run's look on the ground. */
+    ridePose(s) {
+        const here = this.sample(s);
+        const ahead = this.sample(s + lerp(LOOK_NEAR_M, ROAD_LOOK_M, here.riding));
+        const drop = lerp(LOW_M, this.eye, ahead.riding);
+        const look = lookAt([here.x, here.y, here.z], [ahead.x, ahead.y, ahead.z - drop]);
+        if (look.run < 1e-3) look.heading = this.lastHeading ?? 0;
+        this.lastHeading = look.heading;
+        return { x: here.x, y: here.y, z: here.z, heading: look.heading, tilt: look.tilt, agl: here.z - here.ground };
     }
 
     /** Unit direction of travel at distance s, from the smoothed path. */

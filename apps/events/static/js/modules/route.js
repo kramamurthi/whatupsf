@@ -35,7 +35,11 @@ export function decodePolyline6(str) {
  * @returns {Promise<{points: Array<[number, number]>, miles: number, minutes: number}|null>}
  *   null when no route could be had; callers should fall back rather than fail.
  */
-export async function fetchRoute(apiKey, from, to, { timeoutMs = 6000, costing = 'auto' } = {}) {
+/**
+ * @param {number} [heading]  compass degrees the trip starts out on, so a start on a divided
+ *   road (the Bay Bridge) snaps to the right carriageway
+ */
+export async function fetchRoute(apiKey, from, to, { timeoutMs = 6000, costing = 'auto', heading = null } = {}) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
@@ -43,7 +47,10 @@ export async function fetchRoute(apiKey, from, to, { timeoutMs = 6000, costing =
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                locations: [{ lat: from.lat, lon: from.lng }, { lat: to.lat, lon: to.lng }],
+                locations: [
+                    { lat: from.lat, lon: from.lng, ...(heading == null ? {} : { heading: Math.round(heading), heading_tolerance: 45 }) },
+                    { lat: to.lat, lon: to.lng },
+                ],
                 costing,
                 units: 'miles',
                 directions_type: 'none',

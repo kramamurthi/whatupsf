@@ -1,8 +1,12 @@
 """Bake San Francisco's terrain and buildings into one small binary for the flyover.
 
 The map's wireframe overlay and the "next venue" flight both draw from this file. It is
-built offline because the inputs are hundreds of megabytes (USGS 3DEP tiles, 177k DataSF
-building footprints, both under MARINA_DEM_DIR's parent) and the answer never changes.
+built offline because the inputs are hundreds of megabytes (USGS 3DEP tiles, and the full
+DataSF "Building Footprints" GeoJSON export, both under MARINA_DEM_DIR's parent) and the
+answer never changes. Fetch the buildings with:
+
+    curl -L -o ~/geodata/sf_buildings_full/building_footprints.geojson \
+        'https://data.sfgov.org/api/geospatial/ynuv-fyni?method=export&format=GeoJSON'
 
 Coordinates are a local metric frame: Web Mercator metres relative to ORIGIN, scaled by
 cos(ORIGIN latitude) so one unit is very nearly one true metre across the city. The
@@ -32,10 +36,13 @@ Layout, little-endian, every Int16 section starting on an even offset:
         uint8     vertices per building [n]
 
 Buildings are sorted tallest (above ground) first, so a renderer can draw a skyline from a
-prefix. Heights come from 2010 LiDAR, so anything newer (Salesforce Tower) is absent.
+prefix. Roofs come from the Pictometry 2010 building masses (p2010_zmaxn88ft). About 32k
+footprints have no mass, and those (plus any whose mass roof sits below our ground) use the
+2010 LiDAR zonal maximum height above ground (hgt_maxcm) instead, which agrees with the
+Pictometry height to a median of ~0m where both exist. Anything newer than 2010
+(Salesforce Tower) is absent.
 """
 
-import glob
 import json
 import math
 import os
@@ -63,8 +70,17 @@ MIN_AREA_M2 = 30.0
 MIN_HEIGHT_M = 2.5
 MAX_HEIGHT_M = 330.0
 
+#: Hand-fixed heights above ground, by area_id. The transmitter building under Sutro Tower
+#: has no Pictometry mass and its LiDAR maximum is the tower overhead (200m); it is really
+#: about the height of a three-storey house.
+HEIGHT_OVERRIDES_M = {'1431': 50 * FEET_TO_M}
+#: Footprints left out, by area_id: LiDAR prisms of Sutro Tower itself, which landmarks.js
+#: draws properly in orange and which these would bury in green.
+EXCLUDE = {'9087', '62170', '168289'}
+
 DEFAULT_OUT = os.path.join(
     os.path.dirname(__file__), '..', '..', 'static', 'data', 'sf_cityscape.bin')
+BUILDINGS_FILE = os.path.join('sf_buildings_full', 'building_footprints.geojson')
 
 
 def _merc(lat, lng):
@@ -147,6 +163,41 @@ def _dp(line, tolerance):
     return line[keep]
 
 
+def iter_features(path, chunk=1 << 20):
+    """Yield features from a FeatureCollection without loading the whole file.
+
+    The DataSF export is ~320MB on one logical line; json.load on it needs more memory than
+    the server has. raw_decode each feature out of a sliding buffer instead.
+    """
+    decoder = json.JSONDecoder()
+    with open(path, encoding='utf-8') as handle:
+        buf = handle.read(chunk)
+        i = buf.index('[', buf.index('"features"')) + 1
+        while True:
+            while True:
+                while i < len(buf) and buf[i] in ' \t\r\n,':
+                    i += 1
+                if i < len(buf) and buf[i] == ']':
+                    return
+                try:
+                    feature, j = decoder.raw_decode(buf, i)
+                    break
+                except ValueError:
+                    more = handle.read(chunk)
+                    if not more:
+                        raise
+                    buf, i = buf[i:] + more, 0
+            yield feature
+            i = j
+
+
+def _number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return math.nan
+
+
 def ring_area(points):
     x, y = points[:, 0], points[:, 1]
     return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
@@ -157,11 +208,14 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--out', default=DEFAULT_OUT)
+        parser.add_argument(
+            '--buildings', help='DataSF Building Footprints GeoJSON export (default: '
+            f'MARINA_DEM_DIR/../{BUILDINGS_FILE})')
 
     def handle(self, *args, **opts):
         out = os.path.normpath(opts['out'])
-        buildings_dir = os.path.normpath(
-            os.path.join(str(settings.MARINA_DEM_DIR), '..', 'sf_buildings'))
+        buildings = os.path.normpath(opts['buildings'] or os.path.join(
+            str(settings.MARINA_DEM_DIR), '..', BUILDINGS_FILE))
 
         self.stdout.write('Reading DEM…')
         dem = Dem()
@@ -169,7 +223,7 @@ class Command(BaseCommand):
         nx, ny, gx0, gy0, heights = self.terrain(dem)
         self.stdout.write(f'Terrain grid {nx}x{ny} at {GRID_STEP_M:.0f}m')
 
-        bases, tops, rings = self.buildings(dem, buildings_dir)
+        bases, tops, rings = self.buildings(dem, buildings)
         self.stdout.write(f'{len(rings)} buildings, {sum(len(r) for r in rings)} vertices')
 
         order = np.argsort(-(tops - bases), kind='stable')
@@ -206,49 +260,57 @@ class Command(BaseCommand):
         heights = np.round(dem.sample(lat, lng) / HEIGHT_UNIT)
         return nx, ny, gx0, gy0, heights
 
-    def buildings(self, dem, directory):
-        rings, roofs, centroids = [], [], []
-        for path in sorted(glob.glob(os.path.join(directory, 'page_*.geojson'))):
-            with open(path) as handle:
-                features = json.load(handle)['features']
-            for feature in features:
-                geometry = feature.get('geometry')
-                raw = feature['properties'].get('p2010_zmaxn88ft')
-                if not geometry or raw in (None, ''):
+    def buildings(self, dem, path):
+        rings, roofs, lidar, centroids, ids = [], [], [], [], []
+        for feature in iter_features(path):
+            geometry = feature.get('geometry')
+            if not geometry:
+                continue
+            props = feature['properties']
+            if props.get('area_id') in EXCLUDE:
+                continue
+            roof = _number(props.get('p2010_zmaxn88ft')) * FEET_TO_M
+            above = _number(props.get('hgt_maxcm')) / 100
+            if math.isnan(roof) and math.isnan(above):
+                continue
+            polys = geometry['coordinates']
+            if geometry['type'] == 'Polygon':
+                polys = [polys]
+            for poly in polys:
+                outer = np.asarray(poly[0], dtype=np.float64)
+                if len(outer) < 4:
                     continue
-                try:
-                    roof = float(raw) * FEET_TO_M
-                except (TypeError, ValueError):
+                x, y = to_local(outer[:, 1], outer[:, 0])
+                pts = np.column_stack([x, y])
+                if np.allclose(pts[0], pts[-1]):
+                    pts = pts[:-1]
+                if ring_area(pts) < MIN_AREA_M2:
                     continue
-                polys = geometry['coordinates']
-                if geometry['type'] == 'Polygon':
-                    polys = [polys]
-                for poly in polys:
-                    outer = np.asarray(poly[0], dtype=np.float64)
-                    if len(outer) < 4:
-                        continue
-                    x, y = to_local(outer[:, 1], outer[:, 0])
-                    pts = np.column_stack([x, y])
-                    if np.allclose(pts[0], pts[-1]):
-                        pts = pts[:-1]
-                    if ring_area(pts) < MIN_AREA_M2:
-                        continue
-                    tolerance = SIMPLIFY_M
+                tolerance = SIMPLIFY_M
+                ring = simplify(pts, tolerance)
+                while len(ring) > 255:
+                    tolerance *= 2
                     ring = simplify(pts, tolerance)
-                    while len(ring) > 255:
-                        tolerance *= 2
-                        ring = simplify(pts, tolerance)
-                    if len(ring) < 3:
-                        continue
-                    rings.append(ring)
-                    roofs.append(roof)
-                    centroids.append(pts.mean(axis=0))
+                if len(ring) < 3:
+                    continue
+                rings.append(ring)
+                roofs.append(roof)
+                lidar.append(above)
+                ids.append(props.get('area_id'))
+                centroids.append(pts.mean(axis=0))
 
         centroids = np.asarray(centroids)
         lat, lng = to_latlng(centroids[:, 0], centroids[:, 1])
         bases = dem.sample(lat, lng)
-        roofs = np.asarray(roofs)
-        heights = roofs - bases
+        heights = np.asarray(roofs) - bases
+        # No Pictometry mass, or one whose roof is below our ground: use the LiDAR height.
+        fallback = ~(heights >= MIN_HEIGHT_M)
+        heights[fallback] = np.asarray(lidar)[fallback]
+        self.stdout.write(f'{int(fallback.sum())} footprints use the LiDAR height')
+        for i, area_id in enumerate(ids):
+            if area_id in HEIGHT_OVERRIDES_M:
+                heights[i] = HEIGHT_OVERRIDES_M[area_id]
+        heights = np.nan_to_num(heights, nan=0.0)
 
         keep = heights >= MIN_HEIGHT_M
         bases = bases[keep]

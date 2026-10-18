@@ -5,7 +5,9 @@
  * water and the two landmarks — are the only things lit, by the real sun (sun.js).
  *
  * Besides the venue flight there are scenic flights (scenic.js), unlocked by listening:
- * a helix round Sutro Tower, and a sail under the Golden Gate.
+ * a helix round Sutro Tower, and a sail under the Golden Gate. The first play's flight comes
+ * into the city the way most people first see it, westbound over the Bay Bridge (bay-bridge.js),
+ * which is drawn in silver.
  *
  * Two modes share one WebGL canvas:
  *
@@ -40,10 +42,11 @@ import { landmarkLines, landmarkMaterial, lightLandmarks } from './landmarks.js'
 import { Water } from './water.js';
 import { sunPosition, sunLight, lightingDate } from './sun.js';
 import { sutroScan, sailUnderBridge } from './scenic.js';
+import { bayBridgeDrive, bayBridgeLines, BRIDGE_SILVER } from './bay-bridge.js';
 import { SELECTED } from './markers.js';
 
 const THREE_URL = 'https://unpkg.com/three@0.170.0/build/three.module.min.js';
-const DATA_URL = '/static/data/sf_cityscape.bin?v=20261013a';
+const DATA_URL = '/static/data/sf_cityscape.bin?v=20261017b';
 
 const FOV_DEG = 55;
 const PHOSPHOR = 0x39ff6a;
@@ -57,6 +60,7 @@ const LEVELS = {
     route: [0.9, 1.0],
     beacon: [0.9, 1.0],
     landmarks: [0.3, 1.0],
+    bridge: [0.3, 1.0],
     seabed: [0, 0.22],
 };
 const WATER_LEVELS = [0.4, 1.0];
@@ -79,6 +83,9 @@ const LIFT_MS = 4800;         // sink to the pavement, then rocket up to 2000ft 
 const LAND_MS = 3000;         // climb from 2000ft to the map's own scale, map fades back
 const RUN_S = FLIGHT_S - (INTRO_MS + COAST_MS + HOLD_MS + LIFT_MS + LAND_MS) / 1000;
 const SKIP_LAND_MS = 1400;
+const DRIVE_INTRO_MS = 4200;  // from the map down onto the Bay Bridge's deck
+const DRIVE_START_SPEED = 30; // the drive pulls away from rest rather than jumping to speed
+const DRIVE_ACCEL = 120;      // m/s², and braking: it is going fast when it leaves the bridge
 const DANCE_CHANCE = 0.2;     // share of arrivals where some of the line is dancing
 const DEFAULT_BPM = 120;
 const NIGHT = 0x07090d;
@@ -188,10 +195,12 @@ export class Flyover {
             beacon: this.material(SELECTED, new THREE.Vector3(1, 1, 1)),
             origin: this.material(PHOSPHOR, new THREE.Vector3(1, 1, 1)),
             landmarks: landmarkMaterial(THREE, this.shared),
+            bridge: landmarkMaterial(THREE, this.shared, BRIDGE_SILVER),
             seabed: this.material(SEABED, new THREE.Vector3(1, 1, 1)),
         };
         // Own fog uniforms, so the landmarks stay on the skyline after the buildings have hazed out.
-        this.landmarkFog = this.materials.landmarks.uniforms;
+        this.landmarkFog = [this.materials.landmarks.uniforms, this.materials.bridge.uniforms];
+        this.surfaceAt = (x, y) => city.heightAt(x, y);
 
         // Seen through the water, so drawn before it.
         const bed = this.water.seabedLines();
@@ -218,6 +227,12 @@ export class Flyover {
         // Positions are heights above base, so Three.js's own bounds would be wrong in flight.
         landmarks.frustumCulled = false;
         this.scene.add(landmarks);
+
+        const span = bayBridgeLines((x, y) => city.heightAt(x, y));
+        const bridge = this.lines(span.position, span.base, this.materials.bridge, THREE.Float32BufferAttribute);
+        bridge.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(span.normal, 3));
+        bridge.frustumCulled = false;
+        this.scene.add(bridge);
 
         this.flightLayers = new THREE.Group();
         this.scene.add(this.flightLayers);
@@ -324,8 +339,10 @@ export class Flyover {
         const far = 950 + haze * 5.6;
         this.shared.uFogNear.value = this.scene.fog.near = lerp(1e8, near, this.mix);
         this.shared.uFogFar.value = this.scene.fog.far = lerp(2e8, far, this.mix);
-        this.landmarkFog.uFogNear.value = lerp(1e8, near * LANDMARK_FOG, this.mix);
-        this.landmarkFog.uFogFar.value = lerp(2e8, far * LANDMARK_FOG, this.mix);
+        for (const fog of this.landmarkFog) {
+            fog.uFogNear.value = lerp(1e8, near * LANDMARK_FOG, this.mix);
+            fog.uFogFar.value = lerp(2e8, far * LANDMARK_FOG, this.mix);
+        }
         this.updateLight();
         this.water.update(this.light, {
             time: performance.now() / 1000,
@@ -349,6 +366,7 @@ export class Flyover {
         this.lightAt = now;
         this.light = sunLight(sunPosition(lightingDate()));
         lightLandmarks(this.materials.landmarks, this.light);
+        lightLandmarks(this.materials.bridge, this.light);
     }
 
     // --- flight -----------------------------------------------------------------
@@ -367,12 +385,16 @@ export class Flyover {
      *   'done', info) as each stage begins; a skipped flight goes straight to 'land'. 'depart'
      *   carries the route, if one was found; 'done' says whether the flight was redirected.
      * @param {string} [costing]  routing mode, 'auto' or 'pedestrian'
+     * @param {string} [approach]  'bay-bridge' ignores `from` and comes in westbound over the
+     *   Bay Bridge instead, starting on its deck; onPhase also hears 'reveal' as the drive
+     *   leaves the Yerba Buena tunnel with the city ahead
      */
-    async fly(from, to, { onMix = () => {}, onPhase = () => {}, costing = 'auto' } = {}) {
+    async fly(from, to, { onMix = () => {}, onPhase = () => {}, costing = 'auto', approach = null } = {}) {
         const id = ++this.flightId;
         this.onMix = onMix;
         this.onPhase = onPhase;
         this.costing = costing;
+        this.approach = approach;
         this.mixed = 0;
         // Reset before the route lookup, so a skip that lands while it is in progress counts.
         this.skipped = false;
@@ -386,7 +408,10 @@ export class Flyover {
             if (id === this.flightId && this.flying) this.exitFlight();
             throw err;
         } finally {
-            if (id === this.flightId) this.busy = false;
+            if (id === this.flightId) {
+                this.busy = false;
+                this.hazeFloor = 0;
+            }
         }
     }
 
@@ -396,22 +421,35 @@ export class Flyover {
     }
 
     async flight(id, from, to) {
-        const route = await fetchRoute(this.stadiaKey, from, to, { costing: this.costing });
+        // Over the Bay Bridge, the drive is fixed and only the streets after it are routed.
+        const drive = this.approach === 'bay-bridge' ? bayBridgeDrive() : null;
+        const origin = drive ? drive.end : from;
+        const route = await fetchRoute(this.stadiaKey, origin, to, { costing: this.costing, heading: drive?.endHeading });
         if (id !== this.flightId) return;
 
         // Straight line if routing is unavailable: still a flight, just not along streets.
-        const latlngs = route ? route.points : [[from.lat, from.lng], [to.lat, to.lng]];
+        const street = route ? route.points : [[origin.lat, origin.lng], [to.lat, to.lng]];
+        const latlngs = drive ? [...drive.points, ...street] : street;
         this.mm.showRoute(latlngs, to.venue);
         if (!this.canFly) {
             await this.animate(id, 3000, (t) => this.setMix(t), { render: false, skippable: false });
             return;
         }
 
-        const local = [toLocal(from.lat, from.lng), ...latlngs.map(([a, b]) => toLocal(a, b)), toLocal(to.lat, to.lng)];
-        const path = new FlightPath(local, (x, y) => this.city.heightAt(x, y));
+        const local = [
+            ...(drive ? [] : [toLocal(from.lat, from.lng)]),
+            ...latlngs.map(([a, b]) => toLocal(a, b)),
+            toLocal(to.lat, to.lng),
+        ];
+        const ground = (x, y) => this.city.heightAt(x, y);
+        // Traffic, the route line and the beacons stand on the deck where there is one.
+        this.surfaceAt = drive ? (x, y) => drive.deckAt(x, y) ?? ground(x, y) : ground;
+        const path = new FlightPath(local, ground, drive ? { lead: 0, road: drive.deckAt, eye: drive.eye } : {});
         const endS = path.length - ARRIVE_LEAD_M;
         this.bpm = to.bpm || DEFAULT_BPM;
-        const timeline = path.timeline(endS, { seconds: RUN_S });
+        const timeline = drive
+            ? path.timeline(endS, { startSpeed: DRIVE_START_SPEED, accel: DRIVE_ACCEL, speedAt: drive.speeds(endS) })
+            : path.timeline(endS, { seconds: RUN_S });
         const size = this.mm.map.getSize();
         const plan = planArrival({
             venue: local[local.length - 1],
@@ -438,14 +476,16 @@ export class Flyover {
         this.stageEnd = this.flightStart;
         this.onPhase('depart', { route });
 
-        // 3. Swing the map away and take up the 2000ft hold behind the source.
+        // 3. Swing the map away and take up the 2000ft hold behind the source — or, for the
+        //    Bay Bridge, come down out of the sky onto its deck.
         const startPose = this.pose;
         const startMix = this.mix;
         const startOpacity = this.mapOpacity;
         const hold = path.poseAt(0);
-        const ok = await this.animate(id, INTRO_MS, (t) => {
+        this.hazeFloor = drive ? drive.haze : 0;
+        const ok = await this.animate(id, drive ? DRIVE_INTRO_MS : INTRO_MS, (t) => {
             const e = easeInOut(t);
-            this.pose = lerpPose(startPose, hold, e);
+            this.pose = drive ? this.descend(startPose, hold, t) : lerpPose(startPose, hold, e);
             this.mix = lerp(startMix, 1, e);
             this.setMapOpacity(startOpacity * (1 - Math.min(1, t * 2.2)));
             this.setMix(0);
@@ -453,18 +493,28 @@ export class Flyover {
         }, { scheduled: true });
         if (!ok) return;
 
-        // 4. The dive and the street-level run, braking as the venue comes up.
+        // 4. The dive and the street-level run, braking as the venue comes up. Off the Bay
+        //    Bridge, the long view closes in to the street run's as the deck gives out.
         if (!this.skipped) {
             this.onPhase('run');
             const seconds = timeline.duration;
+            let revealed = false;
             const flown = await this.animate(id, seconds * 1000, (t) => {
                 const s = timeline.sAt(t * seconds);
                 this.pose = path.poseAt(s);
                 this.setMix(smoothstep(0.05, 0.8, t));
+                if (drive) {
+                    this.hazeFloor = drive.haze * (1 - smoothstep(drive.marks.end - 200, drive.marks.end + 600, s));
+                    if (!revealed && s >= drive.marks.reveal) {
+                        revealed = true;
+                        this.onPhase('reveal');
+                    }
+                }
                 this.updateHud(path, s);
             }, { scheduled: true });
             if (!flown) return;
         }
+        this.hazeFloor = 0;
 
         // 5. Overshoot, settle facing the marquee, and hold on it. One spring throughout, so
         //    the hold is the spring's own tail and nothing pops when it ends.
@@ -534,20 +584,13 @@ export class Flyover {
             this.stageEnd = this.flightStart;
             this.onPhase('depart');
 
-            // Down from the map to the first pose. Height moves geometrically, so the long
-            // drop reads as a steady descent rather than a plunge at the end.
             const startPose = this.pose;
             const startMix = this.mix;
             const startOpacity = this.mapOpacity;
             const first = tour.poseAt(0);
             const ok = await this.animate(id, SCENIC_INTRO_MS, (t) => {
                 const e = easeInOut(t);
-                this.pose = lerpPose(startPose, first, e);
-                // Clear the hills on the way, until the last stretch onto the first pose.
-                const ground = this.city.heightAt(this.pose.x, this.pose.y);
-                const clear = (ground + 80) * (1 - smoothstep(0.8, 1, t));
-                this.pose.z = Math.max(startPose.z * Math.pow(first.z / startPose.z, e), clear);
-                this.pose.agl = this.pose.z - ground;
+                this.pose = this.descend(startPose, first, t);
                 this.mix = lerp(startMix, 1, e);
                 this.setMapOpacity(startOpacity * (1 - Math.min(1, t * 2.2)));
                 this.updateScenicHud(tour);
@@ -578,6 +621,21 @@ export class Flyover {
         }
     }
 
+    /**
+     * Down from the map to a first pose, at t of the way. Height moves geometrically, so the
+     * long drop reads as a steady descent rather than a plunge at the end.
+     */
+    descend(from, to, t) {
+        const e = easeInOut(t);
+        const pose = lerpPose(from, to, e);
+        // Clear the hills on the way, until the last stretch onto the first pose.
+        const ground = this.city.heightAt(pose.x, pose.y);
+        const clear = (ground + 80) * (1 - smoothstep(0.8, 1, t));
+        pose.z = Math.max(from.z * Math.pow(to.z / from.z, e), clear);
+        pose.agl = pose.z - ground;
+        return pose;
+    }
+
     /** The marquee and its crowd at the destination, and traffic along the route. */
     buildProps(local, plan, to) {
         this.clearProps();
@@ -585,7 +643,7 @@ export class Flyover {
         const venue = this.mm.venues?.find((v) => v.venue === to.venue);
         const marquee = new Marquee(this.THREE, billing(venue), to.venue);
         marquee.place(plan.marquee);
-        const traffic = new Traffic(this.THREE, local, heightAt);
+        const traffic = new Traffic(this.THREE, local, this.surfaceAt);
         // Most nights the line just waits; one arrival in five, some of it is dancing.
         const dance = Math.random() < DANCE_CHANCE ? { bpm: to.bpm || DEFAULT_BPM } : null;
         const crowd = new Crowd(this.THREE, plan.street, heightAt, Math.round(plan.venue.x * 7 + plan.venue.y), dance);
@@ -713,7 +771,7 @@ export class Flyover {
                 const x = lerp(ax, bx, k / steps);
                 const y = lerp(ay, by, k / steps);
                 pos.push(x, y, 3);
-                base.push(this.city.heightAt(x, y));
+                base.push(this.surfaceAt(x, y));
             }
         }
         this.flightLayers.add(this.lines(Float32Array.from(pos), Float32Array.from(base), this.materials.route, T.Float32BufferAttribute, true));
@@ -724,7 +782,7 @@ export class Flyover {
     /** A mast and two rings: findable from 2000ft and from a block away. */
     beacon([x, y], material) {
         const T = this.THREE;
-        const g = this.city.heightAt(x, y);
+        const g = this.surfaceAt(x, y);
         const pos = [x, y, 0, x, y, HIGH_M * 0.6];
         for (const [r, z] of [[40, 2], [18, 60]]) {
             for (let k = 0; k < 24; k++) {
