@@ -82,6 +82,8 @@ const TUNNEL_FLOOR = -12;
 const TUNNEL_SPRING = 2;
 const TUNNEL_CROWN = 11;
 const UPWARD = 0.35;
+const LOWER_DECK = 9;         // eastbound runs this far under the westbound, tunnel and West Span
+const LANE_M = 4.4;           // an oncoming vehicle's lane, right of the eastbound centreline
 
 // --- the drive ---------------------------------------------------------------------------
 const START_BEFORE_TOWER_M = 500;
@@ -204,6 +206,9 @@ function geometry() {
  *   points    the westbound deck, start to finish; the route to the venue carries on from `end`
  *   endHeading compass degrees at the end, so routing starts on the right carriageway
  *   deckAt    (x, y) => road height in metres where (x, y) is on the westbound deck, else null
+ *   oncomingAt (x, y) => [x, y, z] for traffic heading the other way, which is never on the
+ *             upper deck: alongside on the East Span's eastbound deck, then underneath on the
+ *             lower deck through the tunnel and over the West Span; null off the bridge
  *   marks     distances along the drive: passing the tower, into the tunnel, out of it (the
  *             reveal), and the end of the bridge
  *   speeds    (endS) => (s => m/s): unhurried past the tower and through the tunnel, slowest
@@ -233,6 +238,18 @@ export function bayBridgeDrive() {
             const p = g.wb.project(x, y);
             if (Math.abs(p.d) > DECK_CATCH_M || p.s <= 0 || p.s >= g.wb.length) return null;
             return g.deck(p.s);
+        },
+        oncomingAt(x, y) {
+            const p = g.wb.project(x, y);
+            if (Math.abs(p.d) > DECK_CATCH_M || p.s <= 0 || p.s >= g.wb.length) return null;
+            // Alongside where the two East Span decks are apart; where they close up towards
+            // the island, eastbound is already on the lower level, under the westbound.
+            if (p.s < g.tunnel[0]) {
+                const q = g.eb.project(...g.wb.at(p.s));
+                const abreast = q.s > 1 && q.s < g.eb.length - 1;   // not just its nearest end
+                if (abreast && q.abs >= 2 * DECK_HALF) return g.eb.offset(q.s, -LANE_M, g.ebDeck(q.s));
+            }
+            return [x, y, g.deck(p.s) - LOWER_DECK];
         },
         speeds(endS) {
             const city = Math.max(50, Math.min(700, (Math.max(0, endS - marks.end) / CITY_RUN_S) * 1.25));

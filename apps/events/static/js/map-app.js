@@ -137,6 +137,9 @@ class WhatUpSFApp {
                 const { latitude, longitude, accuracy } = pos.coords;
                 btn?.classList.remove('is-locating', 'is-idle');
                 this.map.setUserPosition(latitude, longitude, accuracy);
+                // Somewhere outside the city, the map stays on San Francisco: panning towards
+                // them would only pin it against its eastern edge, on Treasure Island.
+                if (!this.map.inCity([latitude, longitude])) return;
                 // Permission granted means the city should open where the user is standing.
                 this.map.map.panTo([latitude, longitude], { animate: true, duration: 0.8 });
                 // …and the nearest act should not immediately pan away from them again. Unless

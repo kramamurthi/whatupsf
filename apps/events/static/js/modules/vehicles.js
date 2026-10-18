@@ -19,6 +19,14 @@ const SPACING_M = [120, 280];        // gap between vehicles, per direction
 const SPEED_MS = [11, 17];           // 25–38 mph
 const BUS_SPEED_MS = [8, 11];
 const MAX_PER_DIRECTION = 24;
+// Turns: every vehicle slows to what the corner allows, braking before it and pulling away
+// after. Speeds above are for the straight; a right angle comes down to about 5 m/s and a
+// U-turn to under 4.
+const PACE_STEP_M = 2;
+const TURN_WINDOW_M = 12;           // the bend is measured over this much road either side
+const REF_SPEED = 14;
+const LATERAL = 2.5;                // m/s²
+const BRAKE = 2.5;                  // m/s²
 // Arcade proportions: true-size cars are specks from 100ft.
 const SCALE = 1.4;
 
@@ -41,10 +49,14 @@ export class Traffic {
      * @param THREE  the Three.js module
      * @param {Array<[x, y]>} route  source to destination, local metres
      * @param {Function} heightAt    (x, y) => ground metres
+     * @param {Function} [oncomingAt]  (x, y) => [x, y, z] or null: where an oncoming vehicle
+     *   whose lane is at (x, y) really is, for roads whose other direction runs somewhere
+     *   else (the Bay Bridge's eastbound deck); null leaves it in the lane
      */
-    constructor(THREE, route, heightAt) {
+    constructor(THREE, route, heightAt, { oncomingAt = null } = {}) {
         this.THREE = THREE;
         this.heightAt = heightAt;
+        this.oncomingAt = oncomingAt;
         this.kit = kit(THREE);
         this.group = new THREE.Group();
 
@@ -55,6 +67,7 @@ export class Traffic {
             this.cum.push(this.cum[i - 1] + Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]));
         }
         this.length = this.cum[this.cum.length - 1];
+        this.buildPace();
 
         this.vehicles = [];
         const rand = mulberry32(Math.round(this.length * 1000));
@@ -74,6 +87,7 @@ export class Traffic {
                 const v = this.build(kind);
                 const [lo, hi] = kind === 'bus' ? BUS_SPEED_MS : SPEED_MS;
                 v.s0 = s;
+                v.w0 = this.paceAt(s);
                 v.dir = dir;
                 v.speed = lo + rand() * (hi - lo);
                 for (const part of v.parts) {
@@ -95,8 +109,9 @@ export class Traffic {
         k.blue.color.setHex(phase >= 1 && flash ? 0x2f6bff : 0x060c33);
 
         for (const v of this.vehicles) {
-            let s = (v.s0 + v.dir * v.speed * t) % this.length;
-            if (s < 0) s += this.length;
+            let w = (v.w0 + v.dir * v.speed * t) % this.paceLength;
+            if (w < 0) w += this.paceLength;
+            const s = this.distanceAt(w);
             this.put(v.parts[0], s, v.dir);
             if (v.sensor) v.sensor.rotation.z = t * 7;
             if (v.kind === 'bus') {
@@ -116,8 +131,57 @@ export class Traffic {
         const tx = dx * dir, ty = dy * dir;
         const ox = x + ty * LANE_OFFSET_M;
         const oy = y - tx * LANE_OFFSET_M;
-        obj.position.set(ox, oy, this.heightAt(ox, oy));
+        const moved = dir < 0 && this.oncomingAt ? this.oncomingAt(ox, oy) : null;
+        if (moved) obj.position.set(...moved);
+        else obj.position.set(ox, oy, this.heightAt(ox, oy));
         obj.rotation.z = Math.atan2(-tx, ty);
+    }
+
+    /**
+     * The route as "straight-line time": paceAt(s) is how far a vehicle doing REF_SPEED on the
+     * straight would have gone by the time it reaches s, slowing for the turns on the way. A
+     * vehicle advancing steadily in pace advances along the road at the corner-limited speed.
+     */
+    buildPace() {
+        const n = Math.max(2, Math.ceil(this.length / PACE_STEP_M) + 1);
+        const ds = this.length / (n - 1);
+        const v = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+            const s = i * ds;
+            const a = this.point(Math.max(0, s - TURN_WINDOW_M));
+            const p = this.point(s);
+            const b = this.point(Math.min(this.length, s + TURN_WINDOW_M));
+            const h1 = Math.atan2(p[0] - a[0], p[1] - a[1]);
+            const h2 = Math.atan2(b[0] - p[0], b[1] - p[1]);
+            let turn = Math.abs(h2 - h1);
+            if (turn > Math.PI) turn = 2 * Math.PI - turn;
+            const radius = (2 * TURN_WINDOW_M) / Math.max(turn, 1e-6);
+            v[i] = Math.min(REF_SPEED, Math.sqrt(LATERAL * radius));
+        }
+        for (let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * BRAKE * ds));
+        for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * BRAKE * ds));
+        const pace = new Float64Array(n);
+        for (let i = 1; i < n; i++) pace[i] = pace[i - 1] + (ds * REF_SPEED * 2) / (v[i - 1] + v[i]);
+        this.pace = pace;
+        this.paceStep = ds;
+        this.paceLength = pace[n - 1] || 1;
+    }
+
+    paceAt(s) {
+        const f = Math.max(0, Math.min(this.pace.length - 1, s / this.paceStep));
+        const i = Math.min(this.pace.length - 2, Math.floor(f));
+        return this.pace[i] + (this.pace[i + 1] - this.pace[i]) * (f - i);
+    }
+
+    distanceAt(w) {
+        const pace = this.pace;
+        let lo = 0, hi = pace.length - 1;
+        while (hi - lo > 1) {
+            const mid = (lo + hi) >> 1;
+            if (pace[mid] <= w) lo = mid; else hi = mid;
+        }
+        const span = pace[hi] - pace[lo] || 1;
+        return (lo + (w - pace[lo]) / span) * this.paceStep;
     }
 
     /** Point and unit direction at distance s, direction averaged over a car length. */

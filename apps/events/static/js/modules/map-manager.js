@@ -285,6 +285,11 @@ export class MapManager {
     }
 
     /** Show where the user is, and remember it for recentring and distance ranking. */
+    /** Is this point in the city the map covers (not Oakland, not a laptop's IP guess)? */
+    inCity(latlng) {
+        return SF_BOUNDS.contains(latlng);
+    }
+
     setUserPosition(lat, lng, accuracy) {
         const latlng = L.latLng(lat, lng);
         this.userPosition = latlng;

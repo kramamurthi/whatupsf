@@ -459,7 +459,7 @@ export class Flyover {
             aspect: size.x / size.y,
         });
         this.buildFlightLayers(local, path);
-        this.buildProps(local, plan, to);
+        this.buildProps(local, plan, to, drive);
         this.target = { ...to, route };
         // The props bring new shaders; get them built and drawn once before the clock starts,
         // or the intro's first frame stalls on them and the map snaps away instead of
@@ -637,13 +637,13 @@ export class Flyover {
     }
 
     /** The marquee and its crowd at the destination, and traffic along the route. */
-    buildProps(local, plan, to) {
+    buildProps(local, plan, to, drive = null) {
         this.clearProps();
         const heightAt = (x, y) => this.city.heightAt(x, y);
         const venue = this.mm.venues?.find((v) => v.venue === to.venue);
         const marquee = new Marquee(this.THREE, billing(venue), to.venue);
         marquee.place(plan.marquee);
-        const traffic = new Traffic(this.THREE, local, this.surfaceAt);
+        const traffic = new Traffic(this.THREE, local, this.surfaceAt, { oncomingAt: drive?.oncomingAt });
         // Most nights the line just waits; one arrival in five, some of it is dancing.
         const dance = Math.random() < DANCE_CHANCE ? { bpm: to.bpm || DEFAULT_BPM } : null;
         const crowd = new Crowd(this.THREE, plan.street, heightAt, Math.round(plan.venue.x * 7 + plan.venue.y), dance);

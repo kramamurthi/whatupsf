@@ -29,6 +29,13 @@ const LOOK_NEAR_M = 140;                // how far ahead it looks when low
 const HEADING_SAMPLE_M = 80;            // stretch of route that defines "direction of travel"
 const ROAD_BLEND_M = 100;               // easing between riding a road and flying the street
 const ROAD_LOOK_M = 300;                // riding a deck, eyes are on the road this far ahead
+// Cornering, in a real car's terms. The run is that car sped up, so its corner speeds and the
+// braking into them scale with how much faster than REAL_CRUISE it is going: a right angle
+// still costs about 40% of the speed, a U-turn most of it, a freeway curve nothing.
+const REAL_CRUISE = 13;                 // m/s, about 30mph
+const REAL_LATERAL = 2.5;               // m/s², comfortable sideways acceleration
+const REAL_BRAKE = 2.5;                 // m/s², braking into a turn and pulling out of it
+const TURN_WINDOW_M = 12;               // a bend is measured over this much road either side
 
 export const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
@@ -156,6 +163,22 @@ export class FlightPath {
         const g = Math.round(GROUND_WINDOW_M / STEP_M);
         this.ground = smooth(runningMax(ground, g), g, 2);
 
+        // How sharply the road itself bends (radians per metre), for slowing into turns. From
+        // the route as driven, not the camera's rounded line, which makes every corner gentle.
+        const w = Math.round(TURN_WINDOW_M / STEP_M);
+        const kappa = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+            const a = Math.max(0, i - w);
+            const b = Math.min(n - 1, i + w);
+            if (a === i || b === i) continue;
+            const h1 = Math.atan2(xs[i] - xs[a], ys[i] - ys[a]);
+            const h2 = Math.atan2(xs[b] - xs[i], ys[b] - ys[i]);
+            let turn = Math.abs(h2 - h1);
+            if (turn > Math.PI) turn = 2 * Math.PI - turn;
+            kappa[i] = turn / ((b - a) * STEP_M);
+        }
+        this.kappa = kappa;
+
         // Riding a road: the camera's height is the deck plus eye height wherever there is a
         // deck, street level elsewhere, eased between the two. `riding` is 1 on the deck.
         if (road) {
@@ -182,7 +205,10 @@ export class FlightPath {
     /**
      * How fast to fly, as a time ↔ distance table up to `endS`: accelerate out of the hold,
      * cruise, and brake to `endSpeed` so the arrival can pick up without a jolt. Short trips
-     * never reach cruise and simply peak in the middle.
+     * never reach cruise and simply peak in the middle. Along the way it slows for every turn
+     * the way a car does (see REAL_CRUISE), hardest for U-turns.
+     *
+     * `speedAt`, if given, is the cruise at each distance instead of one number (m/s).
      *
      * Cruise scales with the music: `tempo` is the incoming song's BPM, against 120 as the
      * reference, so a 90 BPM ballad drifts across the city and a 170 BPM punk song tears.
@@ -196,11 +222,25 @@ export class FlightPath {
         const n = Math.max(2, Math.ceil(endS / STEP_M) + 1);
         const ds = endS / (n - 1);
         const build = (cruise, acc) => {
-            const speed = (s) => Math.min(speedAt ? speedAt(s) : cruise,
-                Math.sqrt(startSpeed * startSpeed + 2 * acc * s),
-                Math.sqrt(endSpeed * endSpeed + 2 * acc * Math.max(0, endS - s)));
+            // Corners first: each one's speed limit, braked into and accelerated out of.
+            const lim = new Float64Array(n);
+            const brake = new Float64Array(n);
+            for (let i = 0; i < n; i++) {
+                const s = i * ds;
+                const top = speedAt ? speedAt(s) : cruise;
+                const lapse = top / REAL_CRUISE;
+                const turn = Math.sqrt(REAL_LATERAL / Math.max(this.curvatureAt(s), 1e-9));
+                lim[i] = Math.min(top, lapse * turn);
+                brake[i] = REAL_BRAKE * lapse * lapse;
+            }
+            for (let i = 1; i < n; i++) lim[i] = Math.min(lim[i], Math.sqrt(lim[i - 1] ** 2 + 2 * brake[i] * ds));
+            for (let i = n - 2; i >= 0; i--) lim[i] = Math.min(lim[i], Math.sqrt(lim[i + 1] ** 2 + 2 * brake[i] * ds));
+            // Then pulling away from the start and braking for the end.
+            const speed = (i) => Math.max(1, Math.min(lim[i],
+                Math.sqrt(startSpeed * startSpeed + 2 * acc * i * ds),
+                Math.sqrt(endSpeed * endSpeed + 2 * acc * Math.max(0, endS - i * ds))));
             const times = new Float64Array(n);
-            for (let i = 1; i < n; i++) times[i] = times[i - 1] + ds / speed((i - 0.5) * ds);
+            for (let i = 1; i < n; i++) times[i] = times[i - 1] + (2 * ds) / (speed(i - 1) + speed(i));
             return times;
         };
 
@@ -279,6 +319,13 @@ export class FlightPath {
         if (look.run < 1e-3) look.heading = this.lastHeading ?? 0;
         this.lastHeading = look.heading;
         return { x: here.x, y: here.y, z: here.z, heading: look.heading, tilt: look.tilt, agl: here.z - here.ground };
+    }
+
+    /** Curvature of the path at distance s, radians per metre. */
+    curvatureAt(s) {
+        const f = Math.max(0, Math.min(this.n - 1, s / STEP_M));
+        const i = Math.min(this.n - 2, Math.floor(f));
+        return lerp(this.kappa[i], this.kappa[i + 1], f - i);
     }
 
     /** Unit direction of travel at distance s, from the smoothed path. */
