@@ -1,14 +1,15 @@
 /**
  * Foveation — the map is not read evenly, so it is not drawn evenly.
  *
+ * Labels are tap targets for their own venue (only while shown).
+ *
  * Detail falls off with distance from a focus, the way vision does. Brightness stays put;
  * what changes is how much each part of the screen tells you:
  *
  *   fovea   around the focus: venues carry a short label (who, when, where), and the
  *           wireframe city is fully drawn
  *   middle  plain markers, no labels; the wireframe thins out
- *   edge    venues shrink to small pips in their state's colour, dark venues (the red
- *           crosses) drop out, and the wireframe is gone
+ *   edge    venues shrink to small pips, and the wireframe is gone
  *
  * The focus is the selected venue — which is where the music is — while it is on screen,
  * and the middle of the screen otherwise. It eases between the two rather than jumping.
@@ -141,8 +142,9 @@ export class Foveation {
     layoutLabels() {
         const map = this.mm.map;
         const size = map.getSize();
+        // Labels keep clear of lit venues' dots; a dark venue's pip may sit under one.
         const dots = this.mm.markers
-            .filter((m) => m.detail !== 'edge' || m.isSelected)
+            .filter((m) => (m.detail !== 'edge' && !m.isDark) || m.isSelected)
             .map((m) => {
                 const p = map.latLngToContainerPoint(m.getLatLng());
                 const r = m.isSelected ? SELECTED_GAP_PX - 2 : DOT_CLEAR_PX;
@@ -181,7 +183,7 @@ export class Foveation {
             }
             if (!side) continue;
             keep.add(m.venueData.venue);
-            this.showLabel(m, text, side, pick.status, gap);
+            this.showLabel(m, text, side, gap);
         }
         for (const name of [...this.shown]) if (!keep.has(name)) this.hideLabel(name);
     }
@@ -194,20 +196,25 @@ export class Foveation {
         }
     }
 
-    showLabel(marker, text, side, status, gap) {
+    showLabel(marker, text, side, gap) {
         const name = marker.venueData.venue;
         let label = this.labels.get(name);
         // A label to the right of its dot is offset by its left edge, and vice versa.
         const edge = side === 'right' ? 'left' : 'right';
         const html = `<div class="fov-label__box" style="${edge}: ${gap}px"><b>${escapeHtml(text.top)}</b><span>${escapeHtml(text.sub)}</span></div>`;
-        const className = `fov-label fov-label--${side} fov-label--${status}`;
+        const className = `fov-label fov-label--${side}`;
         if (!label) {
             label = L.marker(marker.getLatLng(), {
                 pane: 'labelPane',
-                interactive: false,
                 keyboard: false,
                 icon: L.divIcon({ className, html, iconSize: [0, 0] }),
             }).addTo(this.mm.map);
+            // A tap on a label means its venue — never whatever happens to be nearest, and
+            // never the map underneath.
+            label.on('click', (e) => {
+                L.DomEvent.stopPropagation(e);
+                this.mm.selectVenue(name);
+            });
             this.labels.set(name, label);
         } else if (label.html !== html || label.className !== className) {
             label.setIcon(L.divIcon({ className, html, iconSize: [0, 0] }));

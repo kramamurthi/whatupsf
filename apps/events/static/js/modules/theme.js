@@ -21,13 +21,17 @@ export const THEMES = {
         tiles: 'alidade_smooth',
         view: 'free',          // pan and zoom
         flyover: false,
+        // Strong blue on a near-white map, with a white edge to lift it off the streets.
         palette: {
-            live: '#e0158f',
-            upcoming: '#1f6fe0',
-            past: '#7088aa',
-            quiet: '#8d9bb0',
+            dot: '#1a56db',
+            ring: '#ffffff',
+            ringWeight: 2,
+            ringOpacity: 1,
+            radius: 6,
             selected: '#ff6a00',
             selectedFill: '#ffffff',
+            // Nothing on tonight: pale grey-blue, barely off the basemap.
+            dark: { radius: 3.5, fill: '#bcc4cf', ring: '#ffffff', weight: 1, opacity: 1 },
         },
     },
     concrete: {
@@ -36,13 +40,17 @@ export const THEMES = {
         tiles: 'stamen_toner_lite',
         view: 'locked',        // no pan, no zoom
         flyover: false,
+        // Safety orange with a black edge: the one colour on grey concrete and black streets.
         palette: {
-            live: '#ff3d00',
-            upcoming: '#111111',
-            past: '#6b6b6b',
-            quiet: '#8a8a8a',
+            dot: '#ff3d00',
+            ring: '#111111',
+            ringWeight: 2,
+            ringOpacity: 1,
+            radius: 6,
             selected: '#f5c400',
             selectedFill: '#111111',
+            // Nothing on tonight: a grey pip, a shade off the concrete.
+            dark: { radius: 3.5, fill: '#858581', ring: '#6c6c68', weight: 1, opacity: 1 },
         },
     },
     matrix: {

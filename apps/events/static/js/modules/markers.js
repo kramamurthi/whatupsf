@@ -1,17 +1,17 @@
 /**
  * Marker language for the citywide view.
  *
- * Every venue on the map is somewhere you could actually go, so every venue is legible:
- * magenta means "happening now", the cool blues carry the rest of tonight, and a venue with
- * no music at all is a small red cross rather than a dot. States are separated by hue, weight,
- * size and shape rather than by fading the quiet ones out — a marker too dim to see is a venue
- * the map is hiding from you.
+ * Two kinds of mark. A venue with something on tonight is a dot in one colour per theme,
+ * chosen to stand off that theme's basemap: it says "something is here tonight", and what and
+ * when is the label's and the dock's job — live or not, it looks the same. A venue with
+ * nothing tonight is a small, low-contrast dot: there if you look for it, never competing.
+ * The only mark that looks different again is the selection.
  *
  * Radii are in pixels rather than metres, so a venue is the same size on screen at any zoom:
  * the views that can zoom (theme.js) keep markers as targets, not as scale objects.
  *
- * Far from the focus (foveation.js) a marker keeps its hue but drops to a small pip without
- * its halo, and a dark venue's cross is not drawn at all: still findable, just quieter.
+ * Far from the focus (foveation.js) a marker keeps its colour but drops to a small pip:
+ * still findable, just quieter.
  */
 import { toCityMinutes } from './city-time.js';
 
@@ -19,20 +19,23 @@ import { toCityMinutes } from './city-time.js';
 // reads as live for a sensible while.
 const ASSUMED_SET_MINUTES = 90;
 
-const INK = {
-    // Deliberately tinted rather than grey. The basemap is desaturated near-black, so a grey
-    // dot on it has almost no chroma to separate it from a street or a building footprint.
-    quiet: '#7d93b3',
-    past: '#8fa8cc',
-    upcoming: '#6cb6ff',
-    live: '#ff2bd6',
-};
-
-// The selection beacon. Kept off the live magenta so "selected" never reads as "live".
+// The selection beacon, amber against the night marks' magenta.
 export const SELECTED = '#ffb547';
 
-// The night ink above, as a palette. Lighter themes bring their own (theme.js).
-const NIGHT = { ...INK, selected: SELECTED, selectedFill: '#ffffff' };
+// The night palette. Magenta sits opposite the wireframe city's green and well clear of the
+// near-black basemap; a soft ring of its own colour gives it presence without an outline.
+// Lighter themes bring their own palettes (theme.js).
+const NIGHT = {
+    dot: '#ff2bd6',
+    ring: '#ff2bd6',
+    ringWeight: 3.5,
+    ringOpacity: 0.35,
+    radius: 5.5,
+    selected: SELECTED,
+    selectedFill: '#ffffff',
+    // Nothing on tonight: a slate pip, a step up from the basemap and no more.
+    dark: { radius: 3, fill: '#4f5a69', ring: '#4f5a69', weight: 0, opacity: 0 },
+};
 
 // Out at the edge of the view, a dot is drawn this much smaller, and never smaller than EDGE_MIN.
 const EDGE_SCALE = 0.55;
@@ -48,6 +51,11 @@ export function parseClockToMinutes(text) {
     if (!m) return null;
     const hour = (parseInt(m[1], 10) % 12) + (/pm/i.test(m[3]) ? 12 : 0);
     return hour * 60 + parseInt(m[2], 10);
+}
+
+/** Is anything on at this venue tonight? Venues with nothing are not drawn. */
+export function hasListings(venue) {
+    return timeline(venue).length > 0;
 }
 
 /** Tonight's events at a venue, on the evening scale, earliest first. */
@@ -107,16 +115,17 @@ export function pickEvent(venue, cityMinutes) {
 }
 
 export class MarkerFactory {
-    /** @param {Object} [palette]  { live, upcoming, past, quiet, selected, selectedFill } */
+    /**
+     * @param {Object} [palette]  { dot, ring, ringWeight, ringOpacity, radius, selected,
+     *   selectedFill, dark }: the fill, the edge around it, the selection's ring and core, and
+     *   `dark` = { radius, fill, ring, weight, opacity } for venues with nothing tonight
+     */
     constructor(palette = null) {
         this.ink = palette || NIGHT;
     }
 
     /** A venue marker. Style is applied separately so city-time changes never rebuild layers. */
     create(venue, pane) {
-        // No music tonight is fixed for the night, not a function of the clock, so the shape
-        // can be decided once here: a red cross instead of a dot.
-        if (!timeline(venue).length) return this.createCross(venue, pane);
         const marker = L.circleMarker([venue.lat, venue.lng], {
             pane,
             className: 'venue-mark',
@@ -125,25 +134,8 @@ export class MarkerFactory {
         });
         marker.venueData = venue;
         marker.isSelected = false;
-        return marker;
-    }
-
-    /** A small red X for a venue with nothing on tonight. Not a path, so it has no setStyle. */
-    createCross(venue, pane) {
-        const marker = L.marker([venue.lat, venue.lng], {
-            pane,
-            icon: L.divIcon({
-                className: 'venue-x',
-                html: '<svg viewBox="0 0 10 10"><path d="M2 2L8 8M8 2L2 8"/></svg>',
-                iconSize: [10, 10],
-                iconAnchor: [5, 5],
-            }),
-            keyboard: false,
-            bubblingMouseEvents: false,
-        });
-        marker.venueData = venue;
-        marker.isSelected = false;
-        marker.isCross = true;
+        // Nothing on tonight is fixed for the night, not a function of the clock.
+        marker.isDark = !hasListings(venue);
         return marker;
     }
 
@@ -170,17 +162,12 @@ export class MarkerFactory {
     }
 
     /**
-     * Paint a marker for its state. Kept as pure style updates on an existing layer so that
-     * scrubbing time animates rather than tearing markers down and rebuilding them.
+     * Paint a marker. Its state is remembered but not drawn: live or not, a venue looks the
+     * same. Kept as pure style updates on an existing layer, never a rebuild.
      */
     applyState(marker, state) {
         marker.markerState = state;
-        const el = marker.getElement();
-        if (el) {
-            el.classList.toggle('is-selected', !!marker.isSelected);
-            el.classList.toggle('is-far', marker.detail === 'edge' && !marker.isSelected);
-        }
-        if (marker.isCross) return;
+        marker.getElement()?.classList.toggle('is-selected', !!marker.isSelected);
         if (marker.isSelected) {
             // Deliberately the loudest thing on the map: a solid white core with a hard accent
             // edge, glowing via the `.is-selected` rule in the page CSS.
@@ -194,18 +181,32 @@ export class MarkerFactory {
             });
             return;
         }
-        // Each state is a solid, filled dot. Size and hue carry the difference; opacity is
-        // only used to soften what is already over, never to make a venue hard to find.
-        const INK = this.ink;
+        const ink = this.ink;
+        if (marker.isDark) {
+            const d = ink.dark;
+            marker.setStyle({
+                radius: marker.detail === 'edge' ? Math.max(EDGE_MIN, d.radius * EDGE_SCALE) : d.radius,
+                color: d.ring,
+                weight: d.weight,
+                opacity: d.opacity,
+                fillColor: d.fill,
+                fillOpacity: 1,
+            });
+            return;
+        }
         const style = {
-            live: { radius: 5.5, color: INK.live, weight: 3.5, opacity: 0.32, fillColor: INK.live, fillOpacity: 1 },
-            upcoming: { radius: 5, color: INK.upcoming, weight: 1.6, opacity: 1, fillColor: INK.upcoming, fillOpacity: 0.92 },
-            past: { radius: 4, color: INK.past, weight: 1.4, opacity: 0.95, fillColor: INK.past, fillOpacity: 0.75 },
-            quiet: { radius: 3.5, color: INK.quiet, weight: 1.3, opacity: 0.95, fillColor: INK.quiet, fillOpacity: 0.8 },
-        }[state] || {};
+            radius: ink.radius,
+            color: ink.ring,
+            weight: ink.ringWeight,
+            opacity: ink.ringOpacity,
+            fillColor: ink.dot,
+            fillOpacity: 1,
+        };
         if (marker.detail === 'edge') {
             style.radius = Math.max(EDGE_MIN, style.radius * EDGE_SCALE);
-            style.weight = 0;
+            // A glow ring is dropped out here; a hard outline thins but stays, because on a
+            // light basemap it is what keeps the pip off the streets.
+            style.weight = ink.ringOpacity < 1 ? 0 : 1;
         }
         marker.setStyle(style);
     }
@@ -218,7 +219,6 @@ export class MarkerFactory {
 
     setSelected(marker, selected) {
         marker.isSelected = !!selected;
-        if (marker.isCross) marker.setZIndexOffset(selected ? 1000 : 0);
         // Stacking is handled with bringToFront() within the events pane rather than moving the
         // path between panes — Leaflet owns that DOM and reparenting it fights redraws.
         this.applyState(marker, marker.markerState || 'quiet');

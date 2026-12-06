@@ -112,40 +112,29 @@
         cursor: pointer;
     }
 
-    /* No music tonight: a small red cross instead of a dot. */
-    .venue-x { cursor: pointer; }
-    .venue-x svg { display: block; width: 10px; height: 10px; overflow: visible; }
-    .venue-x path { stroke: #ff4d4d; stroke-width: 2.2; stroke-linecap: round; fill: none; }
-
-    /* Foveation: far from the focus a dark venue's cross is not drawn (markers.js, foveation.js). */
-    .venue-x { transition: opacity .28s ease; }
-    .venue-x.is-far { opacity: 0; pointer-events: none; }
-
-    /* Labels on the venues in the fovea: who, then when and where. Never take a tap. */
-    .fov-label { pointer-events: none; }
+    /* Labels on the venues in the fovea: who, then when and where. Edged in the theme's marker
+       colour. A shown label is a tap target for its venue; a fading one takes no taps. */
+    .fov-label { pointer-events: none !important; --fov-ink: #ff2bd6; }
+    .fov-label.is-on .fov-label__box { pointer-events: auto; cursor: pointer; }
     .fov-label__box {
         position: absolute; top: 0; transform: translateY(-50%);
         white-space: nowrap;
         padding: 3px 7px 3px 6px;
         background: rgba(7,9,13,.78);
-        border-left: 2px solid var(--fov-ink, #6cb6ff);
+        border-left: 2px solid var(--fov-ink);
         font: 500 10px/1.35 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
         letter-spacing: .04em;
         color: #c9d4e3;
         opacity: 0; transition: opacity .3s ease;
     }
-    .fov-label--left .fov-label__box { border-left: 0; border-right: 2px solid var(--fov-ink, #6cb6ff); text-align: right; }
+    .fov-label--left .fov-label__box { border-left: 0; border-right: 2px solid var(--fov-ink); text-align: right; }
     .fov-label.is-on .fov-label__box { opacity: 1; }
     .fov-label__box b { display: block; font-weight: 700; color: #eef3fa; font-size: 11px; }
     .fov-label__box span { display: block; opacity: .75; }
-    .fov-label--live { --fov-ink: #ff2bd6; }
-    .fov-label--upcoming { --fov-ink: #6cb6ff; }
-    .fov-label--past { --fov-ink: #8fa8cc; }
 
     /* The selected venue glows like a beacon: the mark itself gets a light, and a ring keeps
        radiating out from it. */
-    .venue-mark.is-selected,
-    .venue-x.is-selected svg { animation: beaconGlow 1.8s ease-in-out infinite; }
+    .venue-mark.is-selected { animation: beaconGlow 1.8s ease-in-out infinite; }
     @keyframes beaconGlow {
         0%, 100% { filter: drop-shadow(0 0 3px #ffb547) drop-shadow(0 0 6px rgba(255,181,71,.6)); }
         50%      { filter: drop-shadow(0 0 6px #ffb547) drop-shadow(0 0 14px rgba(255,181,71,.85)); }
@@ -500,10 +489,7 @@
         box-shadow: 0 1px 4px rgba(20,30,45,.15);
     }
     body[data-theme="pan"] .fov-label__box b { color: #121a24; }
-    body[data-theme="pan"] .fov-label--live { --fov-ink: #e0158f; }
-    body[data-theme="pan"] .fov-label--upcoming { --fov-ink: #1f6fe0; }
-    body[data-theme="pan"] .fov-label--past { --fov-ink: #7088aa; }
-    body[data-theme="pan"] .venue-x path { stroke: #e5484d; }
+    body[data-theme="pan"] .fov-label { --fov-ink: #1a56db; }
 
     /* ---- There will be Concrete: brutalist grey, nothing moves ---------------- */
 
@@ -544,16 +530,12 @@
         color: #d8d7d1;
         border-left-width: 4px;
     }
-    body[data-theme="concrete"] .fov-label--right .fov-label__box { border-right-width: 4px; }
+    body[data-theme="concrete"] .fov-label--left .fov-label__box { border-right-width: 4px; }
     body[data-theme="concrete"] .fov-label__box b { color: #fff; font-weight: 800; text-transform: uppercase; }
     /* Labels stay monospace: foveation.js sizes them by character count. */
-    body[data-theme="concrete"] .fov-label--live { --fov-ink: #ff3d00; }
-    body[data-theme="concrete"] .fov-label--upcoming { --fov-ink: #f5c400; }
-    body[data-theme="concrete"] .fov-label--past { --fov-ink: #8a8a8a; }
-    body[data-theme="concrete"] .venue-x path { stroke: #555; }
+    body[data-theme="concrete"] .fov-label { --fov-ink: #ff3d00; }
     /* No glow in concrete: the selection is a hard yellow ring. */
     body[data-theme="concrete"] .venue-mark.is-selected,
-    body[data-theme="concrete"] .venue-x.is-selected svg,
     body[data-theme="concrete"] .sel-halo { animation: none; filter: none; }
 
     /* ---- larger screens ------------------------------------------------------ */
@@ -575,10 +557,10 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .venue-mark, .dock__context, .dock__btn, .venue-x, .fov-label__box,
+        .venue-mark, .dock__context, .dock__btn, .fov-label__box,
         #event-bottom-sheet, .recenter, .flyskip, .term, .citymenu { transition: none !important; }
         .me-dot, .sel-halo--in, .recenter.is-locating,
-        .sel-beacon, .venue-mark.is-selected, .venue-x.is-selected svg,
+        .sel-beacon, .venue-mark.is-selected,
         .dock.is-cued .dock__btn--play { animation: none !important; }
         .sel-beacon { display: none; }
     }
@@ -620,5 +602,5 @@
 
 {% block extra_scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/static/js/map-app.js?v=20261206b"></script>
+<script type="module" src="/static/js/map-app.js?v=20261206g"></script>
 {% endblock %}

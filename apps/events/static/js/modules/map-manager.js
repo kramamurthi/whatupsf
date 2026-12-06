@@ -11,7 +11,7 @@
  * In every view, nothing the app does on its own changes zoom — not selection, not
  * recentring, not the jukebox. Only the user's own gestures do, where the view allows them.
  */
-import { MarkerFactory, venueState } from './markers.js';
+import { MarkerFactory, venueState, hasListings } from './markers.js';
 import { Foveation } from './foveation.js';
 
 // ~9.5 m/px at San Francisco's latitude, so a portrait phone frames roughly a third of the
@@ -20,9 +20,8 @@ const FIXED_ZOOM = 13.7;
 // The 'free' view: out to the whole city, in to the block.
 const FREE_MIN_ZOOM = 12;
 const FREE_MAX_ZOOM = 18;
-// The 'locked' view keeps venues clear of the window's edges and the menu button.
-const LOCK_PAD_TL = [22, 60];
-const LOCK_PAD_BR = [22, 22];
+// The 'locked' view keeps Ocean Beach and the Embarcadero this far in from the window's sides.
+const LOCK_EDGE_PX = 6;
 // In the 'locked' view a tap anywhere picks the nearest venue within this many pixels.
 const NEAREST_PX = 72;
 
@@ -30,6 +29,12 @@ const SF_CENTER = [37.7735, -122.4300];
 
 // Keep exploration in San Francisco without a hard wall at the edge.
 const SF_BOUNDS = L.latLngBounds([37.700, -122.530], [37.835, -122.345]);
+// The city itself, its "7x7" miles: Ocean Beach to the Embarcadero, the county line to the
+// Golden Gate.
+const SF_CITY = L.latLngBounds([37.7080, -122.5150], [37.8110, -122.3560]);
+// What the locked view must always show: the city's full width, from the north shore down to
+// about Cesar Chavez Street. The quiet south of the city is not worth the scale it costs.
+const SF_FRAME = L.latLngBounds([37.7350, -122.5150], [37.8110, -122.3560]);
 
 export class MapManager {
     /** @param {Object} theme  from theme.js: { tiles, view, palette } */
@@ -101,6 +106,8 @@ export class MapManager {
         if (window.ResizeObserver) {
             new ResizeObserver(() => {
                 this.map.invalidateSize({ pan: false });
+                // Only a real change in the window's size refits the locked view; nothing
+                // else may move it.
                 if (this.locked) this.fitLocked();
             }).observe(this.map.getContainer());
         }
@@ -155,21 +162,27 @@ export class MapManager {
     }
 
     /**
-     * The locked view: fit every venue with music tonight to the window, then pin that zoom
-     * so nothing else can change it. Dark venues (the crosses) do not get a say in the frame:
-     * fitting them too would shrink everything around a handful of empty rooms out at the
-     * city's edges.
+     * The locked view: SF_FRAME fitted to the window. If the window is taller than that, the
+     * spare height goes north (the Golden Gate, Marin), never south of the county line. Then
+     * pin that zoom and centre so nothing else can change them. Depends only on the window's
+     * size, so it is the same frame every visit, whatever is on tonight.
      */
     fitLocked() {
-        const inCity = this.markers.filter((m) => SF_BOUNDS.contains(m.getLatLng()));
-        const lit = inCity.filter((m) => !m.isCross);
-        const points = (lit.length ? lit : inCity).map((m) => m.getLatLng());
-        const bounds = points.length ? L.latLngBounds(points) : SF_BOUNDS;
-        const o = this.map.options;
+        const map = this.map;
+        const size = map.getSize();
+        if (this.lockedSize && this.lockedSize.equals(size)) return;
+        this.lockedSize = size;
+        const o = map.options;
         o.minZoom = 0;
         o.maxZoom = 20;
-        this.map.fitBounds(bounds, { paddingTopLeft: LOCK_PAD_TL, paddingBottomRight: LOCK_PAD_BR, animate: false });
-        o.minZoom = o.maxZoom = this.map.getZoom();
+        const zoom = map.getBoundsZoom(SF_FRAME, false, L.point(2 * LOCK_EDGE_PX, 0));
+        const top = map.project(SF_FRAME.getNorthWest(), zoom);
+        const countyLine = map.project(SF_CITY.getSouthWest(), zoom).y;
+        const centre = map.project(SF_FRAME.getCenter(), zoom);
+        // Bottom edge on the county line, unless that would cut off the north shore.
+        centre.y = Math.min(countyLine - size.y / 2, top.y + size.y / 2);
+        o.minZoom = o.maxZoom = zoom;
+        map.setView(map.unproject(centre, zoom), zoom, { animate: false });
     }
 
     /** The venue nearest a point on screen, within reach. Venues with music tonight win. */
@@ -179,8 +192,8 @@ export class MapManager {
         for (const m of this.markers) {
             const d = point.distanceTo(this.map.latLngToContainerPoint(m.getLatLng()));
             if (d > NEAREST_PX) continue;
-            // A dark venue (the cross) only wins if it is clearly closer.
-            const score = m.isCross ? d * 2.5 : d;
+            // A dark venue only wins if it is clearly closer than any lit one.
+            const score = m.isDark ? d * 2.5 : d;
             if (score < bestScore) {
                 best = m;
                 bestScore = score;
@@ -193,7 +206,11 @@ export class MapManager {
 
     loadVenueData(venues) {
         this.venues = venues || [];
-        const plotted = this.venues.filter((v) => v.lat != null && v.lng != null);
+        // Venues with nothing tonight first, so every lit venue's dot and tap target sits
+        // above them wherever two overlap.
+        const plotted = this.venues
+            .filter((v) => v.lat != null && v.lng != null)
+            .sort((a, b) => hasListings(a) - hasListings(b));
 
         // Targets first, as a whole layer, then the dots on top of them.
         this.hitAreas = plotted.map((venue) => this.markerFactory.createHitArea(venue, 'hitPane').addTo(this.map));
@@ -213,7 +230,6 @@ export class MapManager {
         });
 
         if (this.cityMinutes !== null) this.setCityTime(this.cityMinutes);
-        if (this.locked) this.fitLocked();
         this.foveation.attach();
     }
 
