@@ -40,7 +40,7 @@ export class Dock {
                 </button>
                 </div>
             </div>
-            <div class="dock__credit">via YouTube</div>
+            <div class="dock__credit">WhatUpSF · via YouTube</div>
             <div class="dock__player" aria-hidden="true"><div id="yt-host"></div></div>
         `;
 

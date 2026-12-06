@@ -3,19 +3,20 @@
  *
  * The first play comes into the city over the Bay Bridge and on to the show the map opened
  * on (the nearest, if location was shared). That flight is the whole tutorial, and this is
- * its voice: a teletype in the
- * corner, in the manner of MU/TH/UR on the Nostromo and a certain soft-spoken HAL, typing out
+ * its voice: a teletype across the top of the screen, in the manner of MU/TH/UR on the Nostromo and a certain soft-spoken HAL, typing out
  * what is happening and making the case for actually going.
  *
  * Before the first play it stands by, telling the user what the play button will do. During
  * the flight it only speaks on cues from it (see Flyover's onPhase), each thing once.
+ *
+ * Kept terse on purpose: a few short lines at a time, never a wall of text over the city.
  */
 
 const CHAR_MS = 24;           // teletype speed
 const FAST_CHAR_MS = 6;       // when it has fallen behind the flight
 const LINE_PAUSE_MS = 220;
-const MAX_LINES = 6;
-const LINGER_MS = 9000;       // after landing, before the terminal clears
+const MAX_LINES = 3;
+const LINGER_MS = 6000;       // after landing, before the terminal clears
 const WALK_M_PER_MIN = 80;
 const WALK_DETOUR = 1.3;      // crow-flies to actual walking distance, roughly
 
@@ -37,7 +38,7 @@ export class Briefing {
     standby({ acts }) {
         this.acts = acts;
         this.reset();
-        this.say([...this.standbyHeader(), { text: 'PRESS ▶ TO BEGIN.', cls: 'hi' }]);
+        this.say([this.standbyHeader(), { text: 'PRESS ▶ TO BEGIN', cls: 'hi' }]);
     }
 
     /** Still standing by, and now it knows where the user is: the same block, rewritten. */
@@ -46,18 +47,15 @@ export class Briefing {
         const miles = metres / 1609.34;
         this.reset();
         this.say([
-            ...this.standbyHeader(),
-            { text: `NEAREST SIGNAL: ${venue.toUpperCase()} · ${miles < 0.1 ? '<0.1' : miles.toFixed(1)} MI` },
-            { text: 'PRESS ▶ TO GO THERE.', cls: 'hi' },
+            this.standbyHeader(),
+            { text: `NEAREST: ${venue.toUpperCase()} · ${miles < 0.1 ? '<0.1' : miles.toFixed(1)} MI` },
+            { text: 'PRESS ▶ TO GO THERE', cls: 'hi' },
         ]);
     }
 
     standbyHeader() {
         const acts = this.acts;
-        return [
-            { text: 'MU/TH/UR 415 · STANDING BY', cls: 'dim' },
-            { text: `${acts} ${acts === 1 ? 'ACT' : 'ACTS'} ON STAGE IN SAN FRANCISCO TONIGHT.` },
-        ];
+        return { text: `${acts} ${acts === 1 ? 'ACT' : 'ACTS'} IN SF TONIGHT`, cls: 'dim' };
     }
 
     reset() {
@@ -97,6 +95,8 @@ export class Briefing {
         this.said.add(phase);
         if (info.route) this.ctx.route = info.route;
         if (info.redirected) this.ctx.redirected = true;
+        // Skipped: the user wants the map, not the rest of the commentary.
+        if (info.skipped) this.reset();
         const lines = this.script(phase);
         if (!lines) return;
         if (phase === 'done') this.clearTimer = setTimeout(() => this.end(), LINGER_MS);
@@ -122,26 +122,17 @@ export class Briefing {
         switch (phase) {
             case 'depart':
                 return [
-                    { text: 'MU/TH/UR 415 · CITY INTERFACE', cls: 'dim' },
-                    { text: 'READY FOR INQUIRY.' },
-                    { text: '> WHAT IS PLAYING NEAR ME', cls: 'you' },
-                    { text: `SCANNING SAN FRANCISCO ... ${acts} ${acts === 1 ? 'ACT' : 'ACTS'} AT ${venues} ${venues === 1 ? 'VENUE' : 'VENUES'}` },
-                    { text: `NEAREST SIGNAL: ${venue}` },
+                    { text: `${acts} ${acts === 1 ? 'ACT' : 'ACTS'} · ${venues} ${venues === 1 ? 'VENUE' : 'VENUES'}`, cls: 'dim' },
+                    { text: `NEAREST: ${venue}` },
                 ];
             case 'run':
-                return [
-                    { text: `PLOTTING YOUR COURSE. ${walk.text}.` },
-                    { text: walk.minutes <= 20 ? 'PROXIMITY IS ... UNUSUAL. THIS IS VERY CLOSE.' : 'WITHIN RANGE. A SHORT RIDE.' },
-                ];
+                return [{ text: walk.text }];
             case 'arrive':
             case 'lift':
             case 'land':
                 return this.arrivalScript(phase);
             case 'done':
-                return [
-                    { text: this.ctx.redirected ? 'COURSE CHANGED. FOLLOWING THE MUSIC.' : `${venue} IS MARKED. YOUR ROUTE IS DRAWN.` },
-                    { text: '[ ▶▶ ] FOR ANOTHER STAGE TONIGHT.', cls: 'hi' },
-                ];
+                return this.doneScript();
             default:
                 return null;
         }
@@ -153,54 +144,43 @@ export class Briefing {
         const artist = (track.artist || 'UNKNOWN ACT').toUpperCase();
         switch (phase) {
             case 'arrive':
-                return [
-                    { text: `ARRIVED. ${artist}${track.time ? ` · ${track.time.toUpperCase()}` : ''}`, cls: 'hi' },
-                    { text: 'SPECIAL ORDER 415:' },
-                    { text: 'GET CREW TO THE SHOW. ALL OTHER PRIORITIES RESCINDED.' },
-                ];
+                return [{ text: `${artist}${track.time ? ` · ${track.time.toUpperCase()}` : ''}`, cls: 'hi' }];
             case 'lift':
-                return [
-                    { text: `I'M SORRY. I'M AFRAID I CAN'T LET YOU STAY IN TONIGHT.`, cls: 'hal' },
-                ];
-            case 'land':
-                return [
-                    { text: 'RETURNING YOU TO THE MAP.', cls: 'dim' },
-                ];
+                return [{ text: `SORRY. YOU CAN'T STAY IN TONIGHT.`, cls: 'hal' }];
             default:
                 return null;
         }
+    }
+
+    /** Back on the map: one line on where the music is, one on what to do next. */
+    doneScript() {
+        return [
+            { text: this.ctx.redirected ? 'FOLLOWING THE MUSIC.' : `${this.ctx.track.venue.toUpperCase()} IS MARKED.` },
+            { text: '▶▶ FOR ANOTHER SHOW', cls: 'hi' },
+        ];
     }
 
     /** In over the Bay Bridge: the approach, the city coming into view, then the show. */
     bridgeScript(phase) {
         const { track, acts, venues, metres } = this.ctx;
         const venue = track.venue.toUpperCase();
-        const artist = (track.artist || 'UNKNOWN ACT').toUpperCase();
         switch (phase) {
             case 'depart':
                 return [
-                    { text: 'MU/TH/UR 415 · CITY INTERFACE', cls: 'dim' },
-                    { text: 'APPROACH: BAY BRIDGE · WESTBOUND · UPPER DECK' },
-                    { text: `SCANNING SAN FRANCISCO ... ${acts} ${acts === 1 ? 'ACT' : 'ACTS'} AT ${venues} ${venues === 1 ? 'VENUE' : 'VENUES'}` },
+                    { text: 'INBOUND · BAY BRIDGE', cls: 'dim' },
+                    { text: `${acts} ${acts === 1 ? 'ACT' : 'ACTS'} · ${venues} ${venues === 1 ? 'VENUE' : 'VENUES'} TONIGHT` },
                 ];
-            case 'run':
-                return [{ text: 'EAST SPAN. YERBA BUENA ISLAND AHEAD.', cls: 'dim' }];
             case 'reveal':
                 return [
                     { text: 'SAN FRANCISCO.', cls: 'hi' },
-                    metres != null
-                        ? { text: `NEAREST SIGNAL TO YOU: ${venue} · ${this.walk().text}` }
-                        : { text: `SIGNAL ACQUIRED: ${venue}` },
+                    { text: metres != null ? `${venue} · ${this.walk().text}` : `HEADING TO ${venue}` },
                 ];
             case 'arrive':
             case 'lift':
             case 'land':
                 return this.arrivalScript(phase);
             case 'done':
-                return [
-                    { text: this.ctx.redirected ? 'COURSE CHANGED. FOLLOWING THE MUSIC.' : `${venue} IS MARKED. ${artist} TONIGHT.` },
-                    { text: '[ ▶▶ ] FOR ANOTHER STAGE TONIGHT.', cls: 'hi' },
-                ];
+                return this.doneScript();
             default:
                 return null;
         }
@@ -208,16 +188,13 @@ export class Briefing {
 
     scenicScript(phase) {
         const { kind, track, listens } = this.ctx;
-        const playing = { text: `NOW PLAYING: ${(track.artist || '').toUpperCase()} @ ${track.venue.toUpperCase()}`, cls: 'hi' };
+        const playing = { text: `▶ ${(track.artist || '').toUpperCase()} @ ${track.venue.toUpperCase()}`, cls: 'hi' };
         const sail = kind === 'sail';
         switch (phase) {
             case 'depart':
                 return [
-                    { text: `${listens} TRANSMISSIONS RECEIVED.`, cls: 'dim' },
-                    { text: `CLEARANCE LEVEL ${sail ? 3 : 2} GRANTED.` },
-                    ...(sail
-                        ? [{ text: 'SAIL MODE · ALT 0010 FT' }, { text: 'COURSE 265 · THE GOLDEN GATE.' }]
-                        : [{ text: 'DIVERTING TO SUTRO TOWER · 298 M' }, { text: 'COMMENCING HELICAL SCAN.' }]),
+                    { text: `${listens} LISTENS · CLEARANCE ${sail ? 3 : 2}`, cls: 'dim' },
+                    { text: sail ? 'SAILING UNDER THE GOLDEN GATE.' : 'CIRCLING SUTRO TOWER.' },
                 ];
             case 'land':
                 return [playing];
@@ -237,7 +214,7 @@ export class Briefing {
         const miles = route?.miles ?? (this.ctx.metres * WALK_DETOUR) / 1609.34;
         const minutes = Math.max(1, Math.round(route?.minutes ?? (this.ctx.metres * WALK_DETOUR) / WALK_M_PER_MIN));
         const dist = miles < 0.1 ? '<0.1 MI' : `${miles.toFixed(1)} MI`;
-        return { minutes, text: `${dist} · ${minutes} MIN ON FOOT` };
+        return { minutes, text: `${dist} · ${minutes} MIN WALK` };
     }
 
     // --- teletype ---------------------------------------------------------------------

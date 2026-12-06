@@ -31,16 +31,21 @@
         --text-1: #97a3b4;
         --text-2: #5e6a7a;
         --accent: #ff7a45;  /* the single warm accent: happening now */
+        --glass: rgba(12,16,22,.82);   /* floating controls over the map */
+        --glass-line: #33404f;
+        --btn-bg: #131a23;
+        --btn-line: #2b3644;
+        --sheet-bg: #0e131a;
+        --radius: 12px;
         --gutter: 18px;
     }
 
     /* The city page is a fixed composition, not a scrolling document. */
     body.page-city { overflow: hidden; background: var(--ink-0); }
-    /* The wordmark lives on the map's left edge here, so the header keeps only navigation
-       and hands the reclaimed height back to the city. */
-    body.page-city { --header-h: 44px; }
-    body.page-city .site-header h1 { display: none; }
-    body.page-city .site-header { background: var(--ink-0); border-bottom-color: var(--ink-2); }
+    /* No header bar here: the view menu floats over the map, and the wordmark sits in the
+       dock, so the whole height goes to the city. */
+    body.page-city { --header-h: 0px; }
+    body.page-city .site-header { display: none; }
     /* The header is position:fixed, so it is not a grid child — only .city and .dock are.
        Its height is reserved with padding rather than a grid row. */
     body.page-city .site-main {
@@ -48,6 +53,8 @@
         box-sizing: border-box;
         display: grid;
         grid-template-rows: 1fr auto;
+        /* minmax(0, …): a long act name must ellipsize, not widen the page past the screen. */
+        grid-template-columns: minmax(0, 1fr);
     }
 
     /* ---- city window --------------------------------------------------------- */
@@ -67,19 +74,21 @@
     /* Stadia's "smooth dark" is a mid grey out of the box — too light to sit behind type and
        markers. Pushed down and desaturated so the city reads as night and the marks read as
        information on top of it, without losing street legibility. */
-    .leaflet-tile-pane { filter: brightness(0.66) saturate(0.72) contrast(1.14); }
+    body[data-theme="matrix"] .leaflet-tile-pane { filter: brightness(0.66) saturate(0.72) contrast(1.14); }
 
     /* Tonal falloff toward the edges, strongest clarity in the middle of the frame. */
     .city__vignette {
+        display: none;
         position: absolute; inset: 0; pointer-events: none; z-index: 500;
         background:
             radial-gradient(116% 82% at 50% 44%, rgba(7,9,13,0) 46%, rgba(7,9,13,0.72) 100%),
             linear-gradient(to bottom, rgba(7,9,13,0.55) 0%, rgba(7,9,13,0) 12%);
     }
+    body[data-theme="matrix"] .city__vignette { display: block; }
 
     .leaflet-container { background: var(--ink-0); font: inherit; }
     .leaflet-control-attribution {
-        background: rgba(7,9,13,0.55) !important;
+        background: color-mix(in srgb, var(--ink-0) 60%, transparent) !important;
         color: var(--text-2) !important;
         font-size: 9px !important;
         padding: 1px 6px !important;
@@ -175,40 +184,62 @@
 
     .route-line { filter: drop-shadow(0 0 3px rgba(57,255,106,.85)); }
 
+    /* Flight readout: one line across the top, destination left, instruments right. */
     .flyhud {
         position: absolute; z-index: 630;
-        top: var(--gutter); left: calc(var(--gutter) + 18px);
-        font: 600 11px/1.55 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-        letter-spacing: .14em;
+        top: 10px; left: var(--gutter); right: calc(var(--gutter) + 50px);
+        display: flex; align-items: baseline; gap: 12px;
+        font: 600 10px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        letter-spacing: .1em;
         color: #39ff6a;
         text-shadow: 0 0 6px rgba(57,255,106,.65);
         pointer-events: none;
         opacity: 0; transition: opacity .4s ease;
     }
     .flyhud.is-on { opacity: 1; }
-    .flyhud__dest { margin-bottom: 4px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .flyhud__row span { display: inline-block; width: 3.6em; opacity: .6; }
-    .flyhud__row b { font-weight: 600; font-variant-numeric: tabular-nums; }
-    .flyhud__hint { margin-top: 8px; font-size: 9px; opacity: .45; }
+    .flyhud__dest { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .flyhud__stats { flex: none; white-space: nowrap; opacity: .7; }
+    .flyhud__stats b { font-weight: 600; font-variant-numeric: tabular-nums; }
 
-    /* First-flight terminal: a teletype in the lower corner, over the flight and the map. */
+    /* The way out of a flight: a real button, where the thumb already is. */
+    .flyskip {
+        position: absolute; z-index: 640;
+        right: var(--gutter); bottom: var(--gutter);
+        height: 44px; padding: 0 14px 0 16px;
+        display: flex; align-items: center; gap: 8px;
+        border-radius: 22px;
+        border: 1px solid rgba(57,255,106,.55);
+        background: rgba(7,9,13,.82);
+        backdrop-filter: blur(8px);
+        color: #eef2f7;
+        font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; letter-spacing: .02em;
+        cursor: pointer;
+        opacity: 0; visibility: hidden; transform: translateY(6px);
+        transition: opacity .25s ease, transform .25s ease, visibility 0s linear .25s;
+    }
+    .flyskip.is-on { opacity: 1; visibility: visible; transform: none; transition: opacity .25s ease, transform .25s ease; }
+    .flyskip:hover { border-color: #39ff6a; }
+    .flyskip svg { width: 16px; height: 16px; color: #39ff6a; }
+
+    /* First-flight terminal: a few short lines across the top, under the flight readout. */
     .term {
         position: absolute; z-index: 630;
-        left: var(--gutter); right: var(--gutter); bottom: calc(var(--gutter) + 52px);
+        top: 10px; left: var(--gutter); right: calc(var(--gutter) + 50px);
         max-width: 30em;
-        padding: 10px 12px;
+        padding: 6px 10px;
         background: rgba(7,9,13,.72);
         border-left: 2px solid rgba(57,255,106,.5);
-        font: 500 11px/1.6 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-        letter-spacing: .08em;
+        font: 500 11px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        letter-spacing: .06em;
         color: #39ff6a;
         text-shadow: 0 0 6px rgba(57,255,106,.55);
         pointer-events: none;
         opacity: 0; visibility: hidden;
-        transition: opacity .6s ease, visibility 0s linear .6s;
+        transition: opacity .6s ease, visibility 0s linear .6s, top .3s ease;
     }
-    .term.is-on { opacity: 1; visibility: visible; transition: opacity .3s ease; }
-    .term__line { white-space: pre-wrap; min-height: 1.6em; }
+    .city.is-flying .term { top: 32px; }
+    .term.is-on { opacity: 1; visibility: visible; transition: opacity .3s ease, top .3s ease; }
+    .term__line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.5em; }
     .term__line--dim { opacity: .55; }
     .term__line--you { color: #c8ffd6; }
     .term__line--hi { color: #c8ffd6; font-weight: 700; }
@@ -233,20 +264,6 @@
         50%      { box-shadow: 0 0 0 8px rgba(255,90,77,.05); }
     }
 
-    /* Identity as part of the composition rather than a bar across the top: set into the
-       left margin of the city window, quiet enough to ignore. */
-    .citymark {
-        position: absolute; z-index: 610;
-        left: 0; top: 50%; transform: translateY(-50%);
-        writing-mode: vertical-rl; rotate: 180deg;
-        padding: 0 3px;
-        font-size: 14px; font-weight: 800;
-        letter-spacing: .34em; text-transform: uppercase;
-        color: #46525f;
-        pointer-events: none;
-        user-select: none;
-    }
-
     /* ---- recenter ------------------------------------------------------------ */
 
     .recenter {
@@ -254,15 +271,15 @@
         left: var(--gutter); bottom: var(--gutter);
         width: 44px; height: 44px;
         display: grid; place-items: center;
-        border-radius: 12px;
+        border-radius: var(--radius);
         border: 1px solid var(--ink-2);
-        background: rgba(12,16,22,.82);
+        background: var(--glass);
         backdrop-filter: blur(8px);
         color: #ff5a4d;
         cursor: pointer;
         transition: border-color .2s ease, transform .15s ease;
     }
-    .recenter:hover { border-color: #33404f; transform: translateY(-1px); }
+    .recenter:hover { border-color: var(--glass-line); transform: translateY(-1px); }
     /* Without a fix the control is still tappable — it asks again — but it should not imply
        it knows where you are. */
     .recenter.is-idle { color: var(--text-2); }
@@ -279,6 +296,7 @@
         background: var(--ink-1);
         display: grid;
         grid-template-areas: "context" "transport" "credit";
+        grid-template-columns: minmax(0, 1fr);
         gap: 2px;
     }
 
@@ -335,9 +353,9 @@
     .dock__btn--play {
         width: 52px; height: 52px;
         border-radius: 50%;
-        border: 1px solid #2b3644;
+        border: 1px solid var(--btn-line);
         color: var(--text-0);
-        background: #131a23;
+        background: var(--btn-bg);
     }
     .dock__btn--play svg { width: 21px; height: 21px; }
     .dock__btn--play:hover:not(:disabled) { border-color: var(--accent); transform: scale(1.03); }
@@ -373,7 +391,7 @@
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200;
         max-height: 72dvh; overflow-y: auto;
         padding: 10px var(--gutter) calc(22px + var(--safe-b));
-        background: #0e131a;
+        background: var(--sheet-bg);
         border-top: 1px solid var(--ink-2);
         border-radius: 16px 16px 0 0;
         transform: translateY(100%);
@@ -382,7 +400,7 @@
     #event-bottom-sheet.open { transform: translateY(0); }
     .drag-handle {
         width: 36px; height: 4px; border-radius: 2px;
-        background: #2a3542; margin: 0 auto 14px;
+        background: var(--btn-line); margin: 0 auto 14px;
     }
     .sheet__close {
         position: absolute; top: 8px; right: 10px;
@@ -391,7 +409,7 @@
         background: none; border: 0; cursor: pointer;
         font-size: 24px; line-height: 1; color: var(--text-1);
     }
-    .sheet__close:hover { color: var(--text-0); background: #161c25; }
+    .sheet__close:hover { color: var(--text-0); background: var(--ink-2); }
     .sheet__venue { padding-right: 36px; font-size: 20px; font-weight: 600; color: var(--text-0); letter-spacing: -.015em; }
     .sheet__meta { font-size: 11px; color: var(--text-2); letter-spacing: .06em; text-transform: uppercase; margin-top: 3px; }
     .sheet__list { list-style: none; margin: 14px 0 0; padding: 0; }
@@ -408,13 +426,143 @@
         font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--text-2);
     }
 
+    /* ---- view menu ----------------------------------------------------------- */
+
+    .citymenu-btn {
+        position: absolute; z-index: 660;
+        top: 10px; right: var(--gutter);
+        width: 40px; height: 40px;
+        display: grid; place-items: center;
+        border-radius: var(--radius);
+        border: 1px solid var(--ink-2);
+        background: var(--glass);
+        backdrop-filter: blur(8px);
+        color: var(--text-0);
+        cursor: pointer;
+    }
+    .citymenu-btn svg { width: 20px; height: 20px; }
+    .citymenu-btn:hover { border-color: var(--glass-line); }
+
+    .citymenu {
+        position: absolute; z-index: 660;
+        top: 58px; right: var(--gutter);
+        width: min(300px, calc(100% - 2 * var(--gutter)));
+        padding: 6px;
+        background: var(--sheet-bg);
+        border: 1px solid var(--ink-2);
+        border-radius: var(--radius);
+        box-shadow: 0 14px 36px rgba(0,0,0,.35);
+        opacity: 0; visibility: hidden; transform: translateY(-4px);
+        transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
+    }
+    .citymenu.is-open { opacity: 1; visibility: visible; transform: none; transition: opacity .18s ease, transform .18s ease; }
+    .citymenu__head {
+        padding: 8px 10px 6px;
+        font-size: 9.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase;
+        color: var(--text-2);
+    }
+    .citymenu__opt {
+        display: block; width: 100%;
+        padding: 10px 10px 10px 9px;
+        text-align: left; background: none; border: 0; border-left: 3px solid transparent;
+        border-radius: max(0px, calc(var(--radius) - 6px));
+        color: var(--text-0); cursor: pointer;
+    }
+    .citymenu__opt b { display: block; font-size: 14px; font-weight: 600; }
+    .citymenu__opt span { display: block; margin-top: 2px; font-size: 12px; color: var(--text-1); }
+    .citymenu__opt:hover { background: var(--btn-bg); }
+    .citymenu__opt.is-current { background: var(--btn-bg); border-left-color: var(--accent); }
+
+    /* ---- Catch me if you Pan: daylight -------------------------------------- */
+
+    body[data-theme="pan"] {
+        --ink-0: #eef1f5;
+        --ink-1: #ffffff;
+        --ink-2: #dde2e9;
+        --text-0: #121a24;
+        --text-1: #4f5c6d;
+        --text-2: #8592a3;
+        --accent: #ff5a1f;
+        --glass: rgba(255,255,255,.92);
+        --glass-line: #b9c2ce;
+        --btn-bg: #f2f4f7;
+        --btn-line: #d3d9e1;
+        --sheet-bg: #ffffff;
+    }
+    body[data-theme="pan"] .city { border-bottom-color: var(--ink-2); }
+    body[data-theme="pan"] .dock { box-shadow: 0 -6px 18px rgba(20,30,45,.06); }
+    body[data-theme="pan"] .recenter,
+    body[data-theme="pan"] .citymenu-btn { box-shadow: 0 2px 8px rgba(20,30,45,.12); }
+    body[data-theme="pan"] .citymenu { box-shadow: 0 14px 36px rgba(20,30,45,.18); }
+    body[data-theme="pan"] .fov-label__box {
+        background: rgba(255,255,255,.94);
+        color: #4f5c6d;
+        box-shadow: 0 1px 4px rgba(20,30,45,.15);
+    }
+    body[data-theme="pan"] .fov-label__box b { color: #121a24; }
+    body[data-theme="pan"] .fov-label--live { --fov-ink: #e0158f; }
+    body[data-theme="pan"] .fov-label--upcoming { --fov-ink: #1f6fe0; }
+    body[data-theme="pan"] .fov-label--past { --fov-ink: #7088aa; }
+    body[data-theme="pan"] .venue-x path { stroke: #e5484d; }
+
+    /* ---- There will be Concrete: brutalist grey, nothing moves ---------------- */
+
+    body[data-theme="concrete"] {
+        --ink-0: #b4b3ad;
+        --ink-1: #cfcec8;
+        --ink-2: #111111;
+        --text-0: #0d0d0d;
+        --text-1: #2b2b2b;
+        --text-2: #4d4d4b;
+        --accent: #ff3d00;
+        --glass: #dddcd6;
+        --glass-line: #111111;
+        --btn-bg: #e6e5df;
+        --btn-line: #111111;
+        --sheet-bg: #dddcd6;
+        --radius: 0px;
+        font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+    body[data-theme="concrete"] .leaflet-tile-pane { filter: grayscale(1) brightness(.86) contrast(.92); }
+    body[data-theme="concrete"] .leaflet-container { cursor: crosshair; }
+    body[data-theme="concrete"] .city { border-bottom: 3px solid #111; }
+    /* The whole city is always in view, so there is nothing to recentre on. */
+    body[data-theme="concrete"] .recenter { display: none; }
+    body[data-theme="concrete"] .citymenu-btn,
+    body[data-theme="concrete"] .citymenu { border-width: 2px; box-shadow: 4px 4px 0 #111; backdrop-filter: none; }
+    body[data-theme="concrete"] .citymenu__opt b,
+    body[data-theme="concrete"] .dock__title { font-weight: 900; text-transform: uppercase; letter-spacing: -.01em; }
+    body[data-theme="concrete"] .dock__eyebrow { color: #111; background: var(--accent); display: inline-block; padding: 2px 5px; }
+    body[data-theme="concrete"] .dock__btn--play { border: 2px solid #111; box-shadow: 3px 3px 0 #111; }
+    body[data-theme="concrete"] .dock.is-cued .dock__btn--play { animation: none; background: var(--accent); }
+    body[data-theme="concrete"] .dock.is-playing .dock__btn--play { border-color: #111; }
+    body[data-theme="concrete"] .dock__btn--side { color: #111; }
+    body[data-theme="concrete"] #event-bottom-sheet { border-top: 3px solid #111; }
+    body[data-theme="concrete"] .sheet__venue { font-weight: 900; text-transform: uppercase; }
+    body[data-theme="concrete"] .fov-label__box {
+        background: #111;
+        color: #d8d7d1;
+        border-left-width: 4px;
+    }
+    body[data-theme="concrete"] .fov-label--right .fov-label__box { border-right-width: 4px; }
+    body[data-theme="concrete"] .fov-label__box b { color: #fff; font-weight: 800; text-transform: uppercase; }
+    /* Labels stay monospace: foveation.js sizes them by character count. */
+    body[data-theme="concrete"] .fov-label--live { --fov-ink: #ff3d00; }
+    body[data-theme="concrete"] .fov-label--upcoming { --fov-ink: #f5c400; }
+    body[data-theme="concrete"] .fov-label--past { --fov-ink: #8a8a8a; }
+    body[data-theme="concrete"] .venue-x path { stroke: #555; }
+    /* No glow in concrete: the selection is a hard yellow ring. */
+    body[data-theme="concrete"] .venue-mark.is-selected,
+    body[data-theme="concrete"] .venue-x.is-selected svg,
+    body[data-theme="concrete"] .sel-halo { animation: none; filter: none; }
+
     /* ---- larger screens ------------------------------------------------------ */
 
     @media (min-width: 768px) {
         :root { --dock-h: 116px; --gutter: 26px; }
         .dock {
             grid-template-areas: "context transport credit";
-            grid-template-columns: 1fr auto 1fr;
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
             align-items: center;
             gap: 20px;
         }
@@ -428,7 +576,7 @@
 
     @media (prefers-reduced-motion: reduce) {
         .venue-mark, .dock__context, .dock__btn, .venue-x, .fov-label__box,
-        #event-bottom-sheet, .recenter { transition: none !important; }
+        #event-bottom-sheet, .recenter, .flyskip, .term, .citymenu { transition: none !important; }
         .me-dot, .sel-halo--in, .recenter.is-locating,
         .sel-beacon, .venue-mark.is-selected, .venue-x.is-selected svg,
         .dock.is-cued .dock__btn--play { animation: none !important; }
@@ -438,6 +586,15 @@
 {% endblock %}
 
 {% block content %}
+<script>
+    // The view (modules/theme.js) is applied before first paint, so the page never flashes
+    // the wrong one. theme.js reads it back from data-theme.
+    (function () {
+        var t = null;
+        try { t = localStorage.getItem('whatupsf.theme'); } catch (e) {}
+        document.body.dataset.theme = ['pan', 'concrete', 'matrix'].indexOf(t) >= 0 ? t : 'pan';
+    })();
+</script>
 <div class="city">
     <div id="map"></div>
     <div class="city__vignette"></div>
@@ -449,7 +606,10 @@
         </svg>
     </button>
 
-    <div class="citymark">WhatUpSF</div>
+    <button id="citymenu-btn" class="citymenu-btn" type="button" aria-label="Choose a view" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div id="citymenu" class="citymenu" role="menu"></div>
 
     <div id="loading-indicator">Tuning in…</div>
 </div>
@@ -460,5 +620,5 @@
 
 {% block extra_scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/static/js/map-app.js?v=20261018a"></script>
+<script type="module" src="/static/js/map-app.js?v=20261206b"></script>
 {% endblock %}

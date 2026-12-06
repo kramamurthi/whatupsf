@@ -254,6 +254,8 @@ export class Flyover {
 
         this.hud = this.buildHud();
         this.host.appendChild(this.hud);
+        this.skipBtn = this.buildSkip();
+        this.host.appendChild(this.skipBtn);
 
         const map = this.mm.map;
         this.pane = map.createPane('wirePane');
@@ -410,8 +412,9 @@ export class Flyover {
      *   the old one carries the take-off, they cross over during the run, and the new one
      *   is at full strength by the time the marquee comes into view.
      * @param {Function} [onPhase]  called with ('depart' | 'run' | 'arrive' | 'lift' | 'land' |
-     *   'done', info) as each stage begins; a skipped flight goes straight to 'land'. 'depart'
-     *   carries the route, if one was found; 'done' says whether the flight was redirected.
+     *   'done', info) as each stage begins; a skipped flight goes straight to 'land', with
+     *   { skipped: true }. 'depart' carries the route, if one was found; 'done' says whether
+     *   the flight was redirected.
      * @param {string} [costing]  routing mode, 'auto' or 'pedestrian'
      * @param {string} [approach]  'bay-bridge' ignores `from` and comes in westbound over the
      *   Bay Bridge instead, starting on its deck; onPhase also hears 'reveal' as the drive
@@ -581,7 +584,7 @@ export class Flyover {
         // Redirected mid-flight: the route drawn was to somewhere the music no longer is.
         const redirected = !!this.landOn && this.landOn.venue !== to.venue;
         if (redirected) this.mm.clearRoute();
-        this.onPhase('land');
+        this.onPhase('land', { skipped: this.skipped });
         await this.land(id, this.landOn || to, this.skipped ? SKIP_LAND_MS : LAND_MS, !this.skipped);
         if (id === this.flightId) this.onPhase('done', { redirected });
     }
@@ -635,7 +638,7 @@ export class Flyover {
             }
 
             this.hazeFloor = 0;
-            this.onPhase('land');
+            this.onPhase('land', { skipped: this.skipped });
             await this.land(id, this.landOn || to, this.skipped ? SKIP_LAND_MS : LAND_MS, !this.skipped);
             if (id === this.flightId) this.onPhase('done');
         } catch (err) {
@@ -689,6 +692,8 @@ export class Flyover {
 
     /** Keep climbing until the 3D view is the 2D map, then hand back to Leaflet. */
     async land(id, to, duration, scheduled = false) {
+        // Already on the way back to the map: nothing left to skip.
+        this.skipBtn.classList.remove('is-on');
         this.mm.centerOn([to.lat, to.lng]);
         const finalPose = this.overviewPose();
         const startPose = this.pose;
@@ -759,14 +764,18 @@ export class Flyover {
         this.canvas.style.transform = '';
         this.host.appendChild(this.canvas);
         this.canvas.classList.add('is-flying');
+        this.host.classList.add('is-flying');
         this.hud.classList.add('is-on');
+        this.skipBtn.classList.add('is-on');
         this.resize(this.mm.map.getSize());
     }
 
     exitFlight() {
         this.flying = false;
         this.canvas.classList.remove('is-flying');
+        this.host.classList.remove('is-flying');
         this.hud.classList.remove('is-on');
+        this.skipBtn.classList.remove('is-on');
         this.pane.appendChild(this.canvas);
         this.setMapOpacity(1);
         this.clearProps();
@@ -831,10 +840,7 @@ export class Flyover {
         el.setAttribute('aria-hidden', 'true');
         el.innerHTML = `
             <div class="flyhud__dest"></div>
-            <div class="flyhud__row"><span>ALT</span><b class="flyhud__alt"></b></div>
-            <div class="flyhud__row"><span>DST</span><b class="flyhud__dst"></b></div>
-            <div class="flyhud__row"><span>BPM</span><b class="flyhud__bpm"></b></div>
-            <div class="flyhud__hint">TAP TO SKIP</div>`;
+            <div class="flyhud__stats"><b class="flyhud__alt"></b> · <b class="flyhud__dst"></b> · <b class="flyhud__bpm"></b></div>`;
         this.hudDest = el.querySelector('.flyhud__dest');
         this.hudAlt = el.querySelector('.flyhud__alt');
         this.hudDst = el.querySelector('.flyhud__dst');
@@ -848,7 +854,7 @@ export class Flyover {
         this.hudAlt.textContent = `${String(Math.min(ft, 9999)).padStart(4, '0')} FT`;
         const miles = Math.max(0, path.length - Math.max(s, path.sourceS)) / 1609.34;
         this.hudDst.textContent = `${miles.toFixed(2)} MI`;
-        this.hudBpm.textContent = String(this.bpm || DEFAULT_BPM);
+        this.hudBpm.textContent = `${this.bpm || DEFAULT_BPM} BPM`;
     }
 
     /** The scenic flights measure distance to their landmark instead of along a route. */
@@ -858,7 +864,18 @@ export class Flyover {
         this.hudAlt.textContent = `${String(Math.min(ft, 9999)).padStart(4, '0')} FT`;
         const miles = Math.hypot(this.pose.x - tour.focus[0], this.pose.y - tour.focus[1]) / 1609.34;
         this.hudDst.textContent = `${miles.toFixed(2)} MI`;
-        this.hudBpm.textContent = String(this.bpm || DEFAULT_BPM);
+        this.hudBpm.textContent = `${this.bpm || DEFAULT_BPM} BPM`;
+    }
+
+    /** The way out of any flight, straight back to the map. Tapping the city does it too. */
+    buildSkip() {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'flyskip';
+        btn.innerHTML = `<span>Skip to map</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13l9-6.5zM16 5.5h2.5v13H16z" fill="currentColor"/></svg>`;
+        btn.addEventListener('click', () => this.skip());
+        return btn;
     }
 }
 

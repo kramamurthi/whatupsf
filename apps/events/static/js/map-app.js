@@ -10,6 +10,7 @@
  *   bottom sheet / loading    -> modules/ui.js
  *   wireframe city + flights  -> modules/flyover.js
  *   first-flight terminal     -> modules/briefing.js
+ *   the three views + menu    -> modules/theme.js
  */
 import { MapManager } from './modules/map-manager.js';
 import { UIManager } from './modules/ui.js';
@@ -19,6 +20,7 @@ import { Dock } from './modules/dock.js';
 import { pickEvent, venueState } from './modules/markers.js';
 import { Flyover } from './modules/flyover.js';
 import { Briefing } from './modules/briefing.js';
+import { currentTheme, ThemeMenu } from './modules/theme.js';
 
 const STADIA_KEY = '1ce6d341-6ad2-4e0e-a58f-9948f9f8d224';
 // Beyond this, the user is not really in the city, and "nearest" is not worth announcing.
@@ -36,6 +38,7 @@ const UNLOCKED_KEY = 'whatupsf.unlocked';
 class WhatUpSFApp {
     constructor() {
         this.ui = new UIManager();
+        this.theme = currentTheme();
         this.map = null;
         this.cityTime = null;
         this.jukebox = null;
@@ -51,8 +54,10 @@ class WhatUpSFApp {
     async init() {
         this.ui.initialize();
         this.ui.showLoading('Tuning in…');
+        // First, so the views can be switched even if the city fails to load.
+        new ThemeMenu(document.getElementById('citymenu-btn'), document.getElementById('citymenu'));
 
-        this.map = new MapManager('map', STADIA_KEY);
+        this.map = new MapManager('map', STADIA_KEY, this.theme);
         this.map.initialize();
         this.map.onSelect = (venue) => this.onVenueSelected(venue);
 
@@ -81,10 +86,12 @@ class WhatUpSFApp {
         });
         this.dock.setEnabled(this.jukebox.count > 0);
 
-        // Until the first play, the terminal stands by and the play button pulses.
+        // Until the first play the play button pulses, and in the Matrix the terminal stands by.
         if (this.jukebox.count) {
-            this.briefing = new Briefing(document.querySelector('.city'));
-            this.briefing.standby({ acts: this.jukebox.count });
+            if (this.theme.flyover) {
+                this.briefing = new Briefing(document.querySelector('.city'));
+                this.briefing.standby({ acts: this.jukebox.count });
+            }
             this.dock.setCue(true);
         }
 
@@ -101,8 +108,8 @@ class WhatUpSFApp {
         this.ui.hideLoading();
 
         // The wireframe city is decoration on top of a working map, so it loads last and is
-        // allowed to fail.
-        if (Flyover.supported()) {
+        // allowed to fail. Only the Matrix has one.
+        if (this.theme.flyover && Flyover.supported()) {
             this.flyover = new Flyover({ mapManager: this.map, host: document.querySelector('.city'), stadiaKey: STADIA_KEY });
             this.flyoverLoading = this.flyover.init().then(() => {
                 // The wireframe is drawn densest where the map's focus is.
@@ -145,7 +152,7 @@ class WhatUpSFApp {
                 // them would only pin it against its eastern edge, on Treasure Island.
                 if (!this.map.inCity([latitude, longitude])) return;
                 // Permission granted means the city should open where the user is standing.
-                this.map.map.panTo([latitude, longitude], { animate: true, duration: 0.8 });
+                this.map.panTo([latitude, longitude]);
                 // …and the nearest act should not immediately pan away from them again. Unless
                 // music has already started: a late fix must not swap out what is playing.
                 if (!this.started) {
@@ -232,14 +239,14 @@ class WhatUpSFApp {
         const metres = me ? me.distanceTo([track.lat, track.lng]) : null;
         const near = metres != null && metres <= TOUR_MAX_M ? metres : null;
         const playable = new Set(this.jukebox.tracks.map((t) => t.venue));
-        this.briefing.start({ track, metres: near, acts: this.jukebox.count, venues: playable.size, approach: 'bay-bridge' });
+        this.briefing?.start({ track, metres: near, acts: this.jukebox.count, venues: playable.size, approach: 'bay-bridge' });
         try {
             await this.flyover.fly(null, track, {
-                onPhase: (phase, info) => this.briefing.cue(phase, info),
+                onPhase: (phase, info) => this.briefing?.cue(phase, info),
                 approach: 'bay-bridge',
             });
         } catch (err) {
-            this.briefing.end();
+            this.briefing?.end();
             throw err;
         }
     }

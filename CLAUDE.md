@@ -95,14 +95,30 @@ template.
 
 `apps/events/static/js/map-app.js` is **wiring only** — it composes the modules
 under `static/js/modules/` (`map-manager`, `markers`, `city-time`, `jukebox`,
-`dock`, `ui`, `clustering`). Keep behaviour in the modules.
+`dock`, `ui`, `clustering`, `theme`, …). Keep behaviour in the modules.
+
+The ☰ menu over the map offers three views (`modules/theme.js`), saved in
+`localStorage` (`whatupsf.theme`) and applied before first paint by an inline
+script in `index.html` that sets `<body data-theme>`. Switching reloads the page.
+
+| View | `data-theme` | Map | Extras |
+|---|---|---|---|
+| Catch me if you Pan (default) | `pan` | light tiles, pan + zoom (12–18) | — |
+| There will be Concrete | `concrete` | grey toner tiles, locked to fit tonight's venues; tap anywhere selects the nearest venue | — |
+| Escape from the Matrix | `matrix` | dark tiles, pan at fixed zoom 13.7 | wireframe city, flyover, green terminal |
+
+Per-view styling is `body[data-theme="…"]` CSS in `index.html`, mostly by
+overriding the colour variables in `:root`; marker colours come from the
+theme's `palette`.
 
 Two invariants worth preserving:
 
-- **The map's zoom never changes.** `map-manager.js` pins min/max zoom to
-  `FIXED_ZOOM = 13.7` (needs `zoomSnap: 0`). Selection, recentring, locate-me and
-  the jukebox all must pan, never zoom.
-- The module script tag carries a cache-busting query (`?v=20260810a`). Bump it
+- **The app never changes the zoom by itself.** Selection, recentring,
+  locate-me and the jukebox all pan (or, in `concrete`, do nothing), never zoom.
+  Only user gestures zoom, and only in `pan`. In `matrix`, `map-manager.js` pins
+  min/max zoom to `FIXED_ZOOM = 13.7` (needs `zoomSnap: 0`), which the flyover
+  relies on.
+- The module script tag carries a cache-busting query (`?v=20261206b`). Bump it
   when changing JS, or the browser will keep the old module.
 
 ## The scraper (`etl/daily_scraper.py`)

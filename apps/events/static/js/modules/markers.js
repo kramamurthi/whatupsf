@@ -7,8 +7,8 @@
  * size and shape rather than by fading the quiet ones out — a marker too dim to see is a venue
  * the map is hiding from you.
  *
- * Radii are in pixels rather than metres. That is only safe because the citywide view has a
- * fixed zoom; if zoom ever becomes variable again these need to scale.
+ * Radii are in pixels rather than metres, so a venue is the same size on screen at any zoom:
+ * the views that can zoom (theme.js) keep markers as targets, not as scale objects.
  *
  * Far from the focus (foveation.js) a marker keeps its hue but drops to a small pip without
  * its halo, and a dark venue's cross is not drawn at all: still findable, just quieter.
@@ -30,6 +30,9 @@ const INK = {
 
 // The selection beacon. Kept off the live magenta so "selected" never reads as "live".
 export const SELECTED = '#ffb547';
+
+// The night ink above, as a palette. Lighter themes bring their own (theme.js).
+const NIGHT = { ...INK, selected: SELECTED, selectedFill: '#ffffff' };
 
 // Out at the edge of the view, a dot is drawn this much smaller, and never smaller than EDGE_MIN.
 const EDGE_SCALE = 0.55;
@@ -104,6 +107,11 @@ export function pickEvent(venue, cityMinutes) {
 }
 
 export class MarkerFactory {
+    /** @param {Object} [palette]  { live, upcoming, past, quiet, selected, selectedFill } */
+    constructor(palette = null) {
+        this.ink = palette || NIGHT;
+    }
+
     /** A venue marker. Style is applied separately so city-time changes never rebuild layers. */
     create(venue, pane) {
         // No music tonight is fixed for the night, not a function of the clock, so the shape
@@ -178,16 +186,17 @@ export class MarkerFactory {
             // edge, glowing via the `.is-selected` rule in the page CSS.
             marker.setStyle({
                 radius: 7,
-                color: SELECTED,
+                color: this.ink.selected,
                 weight: 2.8,
                 opacity: 1,
-                fillColor: '#ffffff',
+                fillColor: this.ink.selectedFill,
                 fillOpacity: 1,
             });
             return;
         }
         // Each state is a solid, filled dot. Size and hue carry the difference; opacity is
         // only used to soften what is already over, never to make a venue hard to find.
+        const INK = this.ink;
         const style = {
             live: { radius: 5.5, color: INK.live, weight: 3.5, opacity: 0.32, fillColor: INK.live, fillOpacity: 1 },
             upcoming: { radius: 5, color: INK.upcoming, weight: 1.6, opacity: 1, fillColor: INK.upcoming, fillOpacity: 0.92 },

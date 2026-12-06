@@ -1,17 +1,30 @@
 /**
  * MapManager — the city window.
  *
- * The defining constraint: the user pans freely but the scale never changes. Everything the
- * user sees is at one fixed viewing scale, so the city moves underneath a stable frame rather
- * than the frame jumping around the city. Nothing here is allowed to change zoom — not
- * selection, not recentring, not the jukebox.
+ * How the window moves depends on the theme's view (theme.js):
+ *
+ *   'fixed'   pan freely, but the scale never changes. The city moves underneath a stable
+ *             frame rather than the frame jumping around the city.
+ *   'free'    pan and zoom.
+ *   'locked'  neither: every venue fitted to the window, refitted when the window resizes.
+ *
+ * In every view, nothing the app does on its own changes zoom — not selection, not
+ * recentring, not the jukebox. Only the user's own gestures do, where the view allows them.
  */
-import { MarkerFactory, venueState, SELECTED } from './markers.js';
+import { MarkerFactory, venueState } from './markers.js';
 import { Foveation } from './foveation.js';
 
 // ~9.5 m/px at San Francisco's latitude, so a portrait phone frames roughly a third of the
 // city across. Fractional zoom needs zoomSnap: 0; it downscales z14 tiles, which stays crisp.
 const FIXED_ZOOM = 13.7;
+// The 'free' view: out to the whole city, in to the block.
+const FREE_MIN_ZOOM = 12;
+const FREE_MAX_ZOOM = 18;
+// The 'locked' view keeps venues clear of the window's edges and the menu button.
+const LOCK_PAD_TL = [22, 60];
+const LOCK_PAD_BR = [22, 22];
+// In the 'locked' view a tap anywhere picks the nearest venue within this many pixels.
+const NEAREST_PX = 72;
 
 const SF_CENTER = [37.7735, -122.4300];
 
@@ -19,11 +32,14 @@ const SF_CENTER = [37.7735, -122.4300];
 const SF_BOUNDS = L.latLngBounds([37.700, -122.530], [37.835, -122.345]);
 
 export class MapManager {
-    constructor(mapElementId, stadiaApiKey) {
+    /** @param {Object} theme  from theme.js: { tiles, view, palette } */
+    constructor(mapElementId, stadiaApiKey, theme) {
         this.mapElementId = mapElementId;
         this.stadiaApiKey = stadiaApiKey;
+        this.theme = theme;
+        this.locked = theme.view === 'locked';
         this.map = null;
-        this.markerFactory = new MarkerFactory();
+        this.markerFactory = new MarkerFactory(theme.palette);
         this.markers = [];
         this.hitAreas = [];
         this.selected = null;
@@ -38,25 +54,10 @@ export class MapManager {
     }
 
     initialize() {
-        this.map = L.map(this.mapElementId, {
-            center: SF_CENTER,
-            zoom: FIXED_ZOOM,
-            // Pinning min and max to the fixed zoom is the actual guarantee. Disabling the
-            // gesture handlers alone would still leave setView, fitBounds, locate and the
-            // keyboard +/- able to change scale.
-            minZoom: FIXED_ZOOM,
-            maxZoom: FIXED_ZOOM,
-            zoomSnap: 0,
-            zoomControl: false,
-            scrollWheelZoom: false,
-            doubleClickZoom: false,
-            touchZoom: false,
-            boxZoom: false,
-            keyboard: true,
-            maxBounds: SF_BOUNDS,
-            maxBoundsViscosity: 0.6,
-            attributionControl: true,
-        });
+        this.map = L.map(this.mapElementId, { ...this.viewOptions(), zoomSnap: 0, zoomControl: false, attributionControl: true });
+        // Leaflet's own credit is optional; the map data credits are not. Without it the line
+        // is short enough to stay clear of the recenter button on a phone.
+        this.map.attributionControl.setPrefix(false);
 
         // Layer order, declared up front so a future atmospheric layer can be inserted without
         // touching event rendering: basemap < fog < taps < events < selection < interface.
@@ -71,29 +72,121 @@ export class MapManager {
         this.map.createPane('eventsPane').style.zIndex = 400;
         this.map.createPane('selectPane').style.zIndex = 450;
 
+        const style = this.theme.tiles;
         L.tileLayer(
-            `https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=${this.stadiaApiKey}`,
+            `https://tiles.stadiamaps.com/tiles/${style}/{z}/{x}/{y}{r}.png?api_key=${this.stadiaApiKey}`,
             {
                 maxZoom: 20,
                 detectRetina: true,
                 attribution:
+                    (style.startsWith('stamen') ? '© <a href="https://stamen.com/" target="_blank" rel="noopener">Stamen Design</a> ' : '') +
                     '© <a href="https://www.stadiamaps.com/" target="_blank" rel="noopener">Stadia Maps</a> ' +
                     '© <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> ' +
                     '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
             }
         ).addTo(this.map);
 
-        // Tapping empty map clears the selection rather than leaving a stale highlight.
-        this.map.on('click', () => this.clearSelection());
+        // Tapping empty map clears the selection rather than leaving a stale highlight. In
+        // the locked view the whole city is small on screen, so a tap means "the venue
+        // nearest here" instead: nobody has to hit a 5px dot.
+        this.map.on('click', (e) => {
+            const near = this.locked ? this.nearestMarker(e.containerPoint) : null;
+            if (near) this.selectMarker(near);
+            else this.clearSelection();
+        });
 
         // Leaflet only re-measures on window resize, but the city window also changes size
         // when the dock lays out under it. A stale size puts Leaflet's centre off the visual
         // centre and makes anything sized from getSize() overflow the window.
         if (window.ResizeObserver) {
-            new ResizeObserver(() => this.map.invalidateSize({ pan: false })).observe(this.map.getContainer());
+            new ResizeObserver(() => {
+                this.map.invalidateSize({ pan: false });
+                if (this.locked) this.fitLocked();
+            }).observe(this.map.getContainer());
         }
 
         return this.map;
+    }
+
+    /** Leaflet options for the theme's view. */
+    viewOptions() {
+        if (this.theme.view === 'free') {
+            return {
+                center: SF_CENTER,
+                zoom: FIXED_ZOOM,
+                minZoom: FREE_MIN_ZOOM,
+                maxZoom: FREE_MAX_ZOOM,
+                zoomDelta: 0.5,
+                wheelPxPerZoomLevel: 90,
+                keyboard: true,
+                maxBounds: SF_BOUNDS,
+                maxBoundsViscosity: 0.6,
+            };
+        }
+        if (this.locked) {
+            // Zoom is pinned in fitLocked() once the venues are known.
+            return {
+                center: SF_CENTER,
+                zoom: FREE_MIN_ZOOM,
+                dragging: false,
+                scrollWheelZoom: false,
+                doubleClickZoom: false,
+                touchZoom: false,
+                boxZoom: false,
+                keyboard: false,
+            };
+        }
+        return {
+            center: SF_CENTER,
+            zoom: FIXED_ZOOM,
+            // Pinning min and max to the fixed zoom is the actual guarantee. Disabling the
+            // gesture handlers alone would still leave setView, fitBounds, locate and the
+            // keyboard +/- able to change scale.
+            minZoom: FIXED_ZOOM,
+            maxZoom: FIXED_ZOOM,
+            scrollWheelZoom: false,
+            doubleClickZoom: false,
+            touchZoom: false,
+            boxZoom: false,
+            keyboard: true,
+            maxBounds: SF_BOUNDS,
+            maxBoundsViscosity: 0.6,
+        };
+    }
+
+    /**
+     * The locked view: fit every venue with music tonight to the window, then pin that zoom
+     * so nothing else can change it. Dark venues (the crosses) do not get a say in the frame:
+     * fitting them too would shrink everything around a handful of empty rooms out at the
+     * city's edges.
+     */
+    fitLocked() {
+        const inCity = this.markers.filter((m) => SF_BOUNDS.contains(m.getLatLng()));
+        const lit = inCity.filter((m) => !m.isCross);
+        const points = (lit.length ? lit : inCity).map((m) => m.getLatLng());
+        const bounds = points.length ? L.latLngBounds(points) : SF_BOUNDS;
+        const o = this.map.options;
+        o.minZoom = 0;
+        o.maxZoom = 20;
+        this.map.fitBounds(bounds, { paddingTopLeft: LOCK_PAD_TL, paddingBottomRight: LOCK_PAD_BR, animate: false });
+        o.minZoom = o.maxZoom = this.map.getZoom();
+    }
+
+    /** The venue nearest a point on screen, within reach. Venues with music tonight win. */
+    nearestMarker(point) {
+        let best = null;
+        let bestScore = Infinity;
+        for (const m of this.markers) {
+            const d = point.distanceTo(this.map.latLngToContainerPoint(m.getLatLng()));
+            if (d > NEAREST_PX) continue;
+            // A dark venue (the cross) only wins if it is clearly closer.
+            const score = m.isCross ? d * 2.5 : d;
+            if (score < bestScore) {
+                best = m;
+                bestScore = score;
+            }
+        }
+        return best;
     }
 
     // --- venues -----------------------------------------------------------------
@@ -120,6 +213,7 @@ export class MapManager {
         });
 
         if (this.cityMinutes !== null) this.setCityTime(this.cityMinutes);
+        if (this.locked) this.fitLocked();
         this.foveation.attach();
     }
 
@@ -168,6 +262,7 @@ export class MapManager {
      * Unfilled, so the venue mark inside stays legible.
      */
     drawSelectionHalo(latlng) {
+        const SELECTED = this.markerFactory.ink.selected;
         if (!this.selectionHalo) {
             this.selectionBeacon = L.circleMarker(latlng, {
                 pane: 'selectPane',
@@ -252,6 +347,7 @@ export class MapManager {
      * itself around; this leaves the composition alone when the venue is already visible.
      */
     panIntoView(latlng, padding = { top: 40, right: 32, bottom: 40, left: 28 }) {
+        if (this.locked) return;
         const pt = this.map.latLngToContainerPoint(latlng);
         const size = this.map.getSize();
         const right = size.x - padding.right;
@@ -267,8 +363,15 @@ export class MapManager {
         if (dx || dy) this.map.panBy([dx, dy], { animate: true, duration: 0.55 });
     }
 
+    /** Pan to a point, where the view allows it. Never changes the scale. */
+    panTo(latlng, duration = 0.8) {
+        if (this.locked) return;
+        this.map.panTo(latlng, { animate: true, duration });
+    }
+
     /** Recentre on the user. Pan only — the scale is not ours to change. */
     recenterOnUser() {
+        if (this.locked) return !!this.userPosition;
         if (this.userPosition) {
             this.map.panTo(this.userPosition, { animate: true, duration: 0.6 });
             return true;
