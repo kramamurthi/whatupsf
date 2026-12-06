@@ -27,6 +27,7 @@ export class Dock {
                 <span class="dock__sub"></span>
             </button>
             <div class="dock__transport">
+                <div class="dock__viz" aria-hidden="true"></div>
                 <div class="dock__keys">
                 <button class="dock__btn dock__btn--side" type="button" data-act="prev" aria-label="Previous">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14L8 12l9-7z"/><rect x="6" y="5" width="1.6" height="14" rx="0.8"/></svg>
@@ -48,6 +49,8 @@ export class Dock {
         this.titleEl = this.host.querySelector('.dock__title');
         this.subEl = this.host.querySelector('.dock__sub');
         this.playBtn = this.host.querySelector('.dock__btn--play');
+        this.keysEl = this.host.querySelector('.dock__keys');
+        this.vizHost = this.host.querySelector('.dock__viz');
         this.playerHost = this.host.querySelector('#yt-host');
 
         this.host.querySelector('[data-act="prev"]').addEventListener('click', () => this.handlers.onPrev?.());

@@ -12,6 +12,11 @@
  * active one speaks for the jukebox: its state drives play/pause and auto-advance, while the
  * other is either silent or fading out.
  *
+ * Tracks do not start at 0:00. Music videos tend to open on silence, a title card or a
+ * spoken intro, so a freshly loaded track jumps in to roughly where the song gets going
+ * (startPoint) the first time it plays. The length is only known once the video is running,
+ * so the jump happens then; what it skips is the quiet part, so the moment is not heard.
+ *
  * `playing` is what the active player is doing this instant; `wanted` is whether the listener
  * wants music. They differ every time a track changes — a freshly loaded player reports
  * unstarted, buffering or ended before it plays — so every "carry on playing" decision reads
@@ -20,6 +25,21 @@
 
 // How long a player asked to play may sit there not playing before the jukebox steps in.
 const STALL_MS = 4000;
+// Where a track starts (see startPoint).
+const SHORT_S = 90;            // anything shorter plays from the top
+const SONG_SHARE = 0.28;       // a song starts about here: past the intro, near a first chorus
+const SONG_MAX_S = 75;
+const LONG_S = 600;            // past this it is a set or a full show, not a song
+const LONG_SHARE = 0.2;
+
+/**
+ * Seconds into a video of `duration` seconds to start playing, or 0 for the top.
+ */
+export function startPoint(duration) {
+    if (!(duration >= SHORT_S)) return 0;
+    if (duration > LONG_S) return Math.round(duration * LONG_SHARE);
+    return Math.round(Math.min(duration * SONG_SHARE, SONG_MAX_S));
+}
 const YT_ID = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/;
 
 /** Pull a YouTube video id out of a media URL, or null if it is not a YouTube link. */
@@ -78,6 +98,8 @@ export class Jukebox {
         this.ready = [false, false];
         this.played = [false, false];   // has this player ever actually started
         this.refused = [false, false];  // has the browser refused to start it
+        this.fresh = [false, false];    // loaded a track that has not started yet (jump it in)
+        this.seeking = [false, false];  // mid-jump: the buffering that follows is not a pause
         this.active = 0;
         this.fade = null;
         this.playing = false;
@@ -190,6 +212,7 @@ export class Jukebox {
         const incoming = this.players[other];
         incoming.setVolume(0);
         incoming.loadVideoById(this.current.videoId);
+        this.fresh[other] = true;
         // The incoming player is the jukebox's voice from now on; the outgoing one just fades.
         this.active = other;
         this.watch();
@@ -240,6 +263,7 @@ export class Jukebox {
         } else {
             this.player.cueVideoById(this.current.videoId);
         }
+        this.fresh[this.active] = true;
     }
 
     /**
@@ -267,10 +291,22 @@ export class Jukebox {
                 this.player.setVolume(100);
                 this.active = 1 - active;
                 this.player.loadVideoById(this.current.videoId);
+                this.fresh[this.active] = true;
             } else {
                 this.player.playVideo();
             }
         }, STALL_MS);
+    }
+
+    /** First play of a freshly loaded track: skip to where the song gets going. */
+    jumpIn(i) {
+        this.fresh[i] = false;
+        const player = this.players[i];
+        const at = startPoint(player.getDuration?.() || 0);
+        // Already past it (resumed, or YouTube remembered a position): leave it alone.
+        if (!at || (player.getCurrentTime?.() || 0) >= at - 1) return;
+        this.seeking[i] = true;
+        player.seekTo(at, true);
     }
 
     /**
@@ -300,7 +336,14 @@ export class Jukebox {
                                 // A fading-out player has no say in what the jukebox is doing.
                                 if (i !== this.active) return;
                                 const playing = e.data === YT.PlayerState.PLAYING;
-                                if (playing) this.played[i] = true;
+                                if (playing) {
+                                    this.played[i] = true;
+                                    this.seeking[i] = false;
+                                    if (this.fresh[i]) this.jumpIn(i);
+                                }
+                                // The buffer right after the jump is still playing, as far as
+                                // the listener is concerned: no flicker to "paused".
+                                if (this.seeking[i] && e.data === YT.PlayerState.BUFFERING) return;
                                 if (playing !== this.playing) {
                                     this.playing = playing;
                                     this.onPlayState(playing);

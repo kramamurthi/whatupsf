@@ -118,7 +118,7 @@ Two invariants worth preserving:
   Only user gestures zoom, and only in `pan`. In `matrix`, `map-manager.js` pins
   min/max zoom to `FIXED_ZOOM = 13.7` (needs `zoomSnap: 0`), which the flyover
   relies on.
-- The module script tag carries a cache-busting query (`?v=20261206g`). Bump it
+- The module script tag carries a cache-busting query (`?v=20261206k`). Bump it
   when changing JS, or the browser will keep the old module.
 
 ## The scraper (`etl/daily_scraper.py`)

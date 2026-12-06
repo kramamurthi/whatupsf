@@ -21,6 +21,7 @@ export const THEMES = {
         tiles: 'alidade_smooth',
         view: 'free',          // pan and zoom
         flyover: false,
+        viz: { kind: 'wave', ink: '#1a56db' },   // visualizer.js
         // Strong blue on a near-white map, with a white edge to lift it off the streets.
         palette: {
             dot: '#1a56db',
@@ -40,6 +41,7 @@ export const THEMES = {
         tiles: 'stamen_toner_lite',
         view: 'locked',        // no pan, no zoom
         flyover: false,
+        viz: { kind: 'vu' },
         // Safety orange with a black edge: the one colour on grey concrete and black streets.
         palette: {
             dot: '#ff3d00',
@@ -59,6 +61,7 @@ export const THEMES = {
         tiles: 'alidade_smooth_dark',
         view: 'fixed',         // pan only, at one scale
         flyover: true,
+        viz: { kind: 'led' },
         palette: null,         // markers.js's own night ink
     },
 };

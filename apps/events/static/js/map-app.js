@@ -11,6 +11,8 @@
  *   wireframe city + flights  -> modules/flyover.js
  *   first-flight terminal     -> modules/briefing.js
  *   the three views + menu    -> modules/theme.js
+ *   now-playing animation     -> modules/visualizer.js
+ *   first-visit spotlight     -> modules/coachmark.js
  */
 import { MapManager } from './modules/map-manager.js';
 import { UIManager } from './modules/ui.js';
@@ -21,6 +23,8 @@ import { pickEvent, venueState } from './modules/markers.js';
 import { Flyover } from './modules/flyover.js';
 import { Briefing } from './modules/briefing.js';
 import { currentTheme, ThemeMenu } from './modules/theme.js';
+import { Visualizer } from './modules/visualizer.js';
+import { Coachmark } from './modules/coachmark.js';
 
 const STADIA_KEY = '1ce6d341-6ad2-4e0e-a58f-9948f9f8d224';
 // Beyond this, the user is not really in the city, and "nearest" is not worth announcing.
@@ -34,6 +38,8 @@ const UNLOCKS = [
 ];
 const LISTENS_KEY = 'whatupsf.listens';
 const UNLOCKED_KEY = 'whatupsf.unlocked';
+// Set once the first-visit spotlight has been seen and put away; kept across visits.
+const WELCOMED_KEY = 'whatupsf.welcomed';
 
 class WhatUpSFApp {
     constructor() {
@@ -72,7 +78,10 @@ class WhatUpSFApp {
         this.jukebox = new Jukebox({
             venues: this.venues,
             onChange: (track) => this.onTrackChanged(track),
-            onPlayState: (playing) => this.dock.setPlaying(playing),
+            onPlayState: (playing) => {
+                this.dock.setPlaying(playing);
+                this.viz?.setPlaying(playing);
+            },
         });
 
         this.dock = new Dock({
@@ -85,6 +94,8 @@ class WhatUpSFApp {
             },
         });
         this.dock.setEnabled(this.jukebox.count > 0);
+        this.viz = new Visualizer(this.dock.vizHost, this.dock.keysEl, this.theme.viz);
+        if (this.jukebox.current) this.viz.setBpm(this.jukebox.current.bpm);
 
         // Until the first play the play button pulses, and in the Matrix the terminal stands by.
         if (this.jukebox.count) {
@@ -106,6 +117,7 @@ class WhatUpSFApp {
         this.requestLocation();
 
         this.ui.hideLoading();
+        if (this.jukebox.count) this.welcome();
 
         // The wireframe city is decoration on top of a working map, so it loads last and is
         // allowed to fail. Only the Matrix has one.
@@ -120,6 +132,20 @@ class WhatUpSFApp {
                 this.flyover = null;
             });
         }
+    }
+
+    /** First visit: put a light on the play button and say what it is for. Once per browser. */
+    welcome() {
+        if (local(WELCOMED_KEY)) return;
+        this.coach = new Coachmark(this.dock.playBtn, {
+            title: "What's SF Vibing to Tonight",
+            body: "Discover who's playing across the city. Hear their music before you head out.",
+            textAbove: this.dock.host,
+            onDismiss: () => {
+                local(WELCOMED_KEY, '1');
+                this.coach = null;
+            },
+        });
     }
 
     async fetchVenues() {
@@ -217,6 +243,7 @@ class WhatUpSFApp {
     togglePlay() {
         const first = !this.started && !this.jukebox.playing;
         this.started = true;
+        this.coach?.dismiss();
         this.jukebox.toggle();
         if (!first) return;
         this.dock.setCue(false);
@@ -253,6 +280,7 @@ class WhatUpSFApp {
 
     onTrackChanged(track) {
         if (!track) return;
+        this.viz?.setBpm(track.bpm);
         this.dock.setContext(this.contextFor(track));
         // Anything moving the music mid-flight (Next, a track ending, a dead video) ends the
         // flight where the music now is, rather than landing somewhere that is not playing.
@@ -374,6 +402,17 @@ function session(key, value) {
         window.sessionStorage.setItem(key, String(value));
     } catch (e) {
         // Storage can be off (private browsing, embedded views); unlocks then last a page load.
+    }
+    return null;
+}
+
+/** Read (one argument) or write (two) a value that outlasts the tab. */
+function local(key, value) {
+    try {
+        if (value === undefined) return window.localStorage.getItem(key);
+        window.localStorage.setItem(key, String(value));
+    } catch (e) {
+        // Storage off: the welcome shows again next visit, which is harmless.
     }
     return null;
 }
