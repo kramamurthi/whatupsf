@@ -21,6 +21,7 @@ export class Dock {
 
     _build() {
         this.host.innerHTML = `
+            <div class="dock__progress" aria-hidden="true"><i></i></div>
             <button class="dock__context" type="button">
                 <span class="dock__eyebrow"></span>
                 <span class="dock__title"></span>
@@ -50,6 +51,7 @@ export class Dock {
         this.subEl = this.host.querySelector('.dock__sub');
         this.playBtn = this.host.querySelector('.dock__btn--play');
         this.keysEl = this.host.querySelector('.dock__keys');
+        this.progressEl = this.host.querySelector('.dock__progress i');
         this.vizHost = this.host.querySelector('.dock__viz');
         this.playerHost = this.host.querySelector('#yt-host');
 
@@ -77,6 +79,11 @@ export class Dock {
             this.subEl.textContent = ctx.sub || '';
             this.host.classList.remove('is-swapping');
         }, 90);
+    }
+
+    /** How far through the track (or its sample) we are, 0..1: a line along the top edge. */
+    setProgress(p) {
+        this.progressEl.style.transform = `scaleX(${p > 0 ? Math.min(1, p) : 0})`;
     }
 
     setPlaying(playing) {

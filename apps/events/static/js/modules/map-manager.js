@@ -91,6 +91,12 @@ export class MapManager {
             }
         ).addTo(this.map);
 
+        // Any touch, drag, click or wheel on the map counts as the user using it (see
+        // touchedWithin): the music should not move the map out from under them.
+        for (const type of ['pointerdown', 'wheel']) {
+            this.map.getContainer().addEventListener(type, () => { this.touchedAt = performance.now(); }, { passive: true });
+        }
+
         // Tapping empty map clears the selection rather than leaving a stale highlight. In
         // the locked view the whole city is small on screen, so a tap means "the venue
         // nearest here" instead: nobody has to hit a 5px dot.
@@ -377,6 +383,11 @@ export class MapManager {
         else if (pt.y > bottom) dy = pt.y - bottom;
 
         if (dx || dy) this.map.panBy([dx, dy], { animate: true, duration: 0.55 });
+    }
+
+    /** Has the user touched the map in the last `ms` milliseconds? */
+    touchedWithin(ms) {
+        return this.touchedAt != null && performance.now() - this.touchedAt < ms;
     }
 
     /** Pan to a point, where the view allows it. Never changes the scale. */

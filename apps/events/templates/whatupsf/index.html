@@ -289,6 +289,20 @@
         gap: 2px;
     }
 
+    /* How far through the track or its sample (jukebox.js): a hairline along the dock's top. */
+    .dock__progress {
+        position: absolute; left: 0; right: 0; top: -1px; height: 2px;
+        pointer-events: none;
+    }
+    .dock__progress i {
+        display: block; height: 100%;
+        background: var(--accent);
+        transform: scaleX(0); transform-origin: left;
+        transition: transform .25s linear;
+    }
+    body[data-theme="concrete"] .dock__progress { top: -3px; height: 3px; }
+    body[data-theme="matrix"] .dock__progress i { background: #39ff6a; box-shadow: 0 0 6px rgba(57,255,106,.7); }
+
     .dock__context {
         grid-area: context;
         display: block; width: 100%;
@@ -739,5 +753,5 @@
 
 {% block extra_scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/static/js/map-app.js?v=20261206l"></script>
+<script type="module" src="/static/js/map-app.js?v=20261206m"></script>
 {% endblock %}

@@ -40,6 +40,8 @@ const UNLOCKS = [
 ];
 const LISTENS_KEY = 'whatupsf.listens';
 const UNLOCKED_KEY = 'whatupsf.unlocked';
+// While the user has touched the map this recently, a track change does not move it.
+const HANDS_ON_MS = 10000;
 // Set once the first-visit spotlight has been seen and put away; kept across visits.
 const WELCOMED_KEY = 'whatupsf.welcomed';
 
@@ -84,6 +86,9 @@ class WhatUpSFApp {
                 this.dock.setPlaying(playing);
                 this.viz?.setPlaying(playing);
             },
+            onProgress: (p) => this.dock?.setProgress(p),
+            // A sample has had its time: on to another venue, mixed rather than cut.
+            onSampleEnd: () => this.nextTrack(),
         });
 
         this.dock = new Dock({
@@ -288,8 +293,10 @@ class WhatUpSFApp {
         // flight where the music now is, rather than landing somewhere that is not playing.
         if ((this.flyover?.flying || this.flyover?.busy) && track.lat != null) this.flyover.skip(track);
         // Following the music through the city: highlight the venue, nudge it into view if it
-        // is off-screen, never change the scale. Silent, because the context is already set.
-        this.map.selectVenue(track.venue, { silent: true, pan: !this.suppressPan });
+        // is off-screen, never change the scale — and never while the user has just been using
+        // the map. Silent, because the context is already set.
+        const handsOn = this.map.touchedWithin(HANDS_ON_MS);
+        this.map.selectVenue(track.venue, { silent: true, pan: !this.suppressPan && !handsOn });
         // Once the music has started, every new track is another listen.
         if (this.started) this.unlockFor(track, this.countListen());
     }
@@ -355,9 +362,12 @@ class WhatUpSFApp {
         // richer track version is never replaced by a plainer venue-only one.
         const idx = this.jukebox?.tracks.findIndex((t) => t.venue === venue.venue) ?? -1;
         if (idx >= 0) {
+            // Chosen by hand, so it plays in full rather than as a sample.
             if (this.jukebox.index !== idx) {
-                this.jukebox.select(idx, { play: this.jukebox.wanted });
+                this.jukebox.select(idx, { play: this.jukebox.wanted, full: true });
             } else {
+                // Tapping the venue already playing is choosing it too: let it play out.
+                this.jukebox.setFull(true);
                 this.dock.setContext(this.contextFor(this.jukebox.current));
             }
             return;

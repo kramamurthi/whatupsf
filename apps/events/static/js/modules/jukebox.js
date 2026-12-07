@@ -17,6 +17,11 @@
  * (startPoint) the first time it plays. The length is only known once the video is running,
  * so the jump happens then; what it skips is the quiet part, so the moment is not heard.
  *
+ * Tracks the jukebox chose (the opening one, Next, auto-advance) are samples: SAMPLE_S of
+ * playing time from where they started, then onSampleEnd asks for the next venue, to be
+ * crossfaded in. A track the listener chose (a venue tapped on the map, or Previous) plays
+ * to its end. The clock is the video's own position, so a pause stops it.
+ *
  * `playing` is what the active player is doing this instant; `wanted` is whether the listener
  * wants music. They differ every time a track changes — a freshly loaded player reports
  * unstarted, buffering or ended before it plays — so every "carry on playing" decision reads
@@ -31,6 +36,10 @@ const SONG_SHARE = 0.28;       // a song starts about here: past the intro, near
 const SONG_MAX_S = 75;
 const LONG_S = 600;            // past this it is a set or a full show, not a song
 const LONG_SHARE = 0.2;
+// A sample: this long, and onSampleEnd fires early enough for a crossfade of FADE_S.
+export const SAMPLE_S = 90;
+export const SAMPLE_FADE_S = 3;
+const TICK_MS = 250;
 
 /**
  * Seconds into a video of `duration` seconds to start playing, or 0 for the top.
@@ -61,10 +70,14 @@ function metres(a, b) {
 export class Jukebox {
     /** @param {Array} venues  publish.json payload
      *  @param {Function} onChange called with the current track whenever it changes
-     *  @param {Function} onPlayState called with true/false as playback starts/stops */
-    constructor({ venues, onChange, onPlayState }) {
+     *  @param {Function} onPlayState called with true/false as playback starts/stops
+     *  @param {Function} onProgress called with 0..1: through the sample, or the whole song
+     *  @param {Function} onSampleEnd called once when a sample is due to give way */
+    constructor({ venues, onChange, onPlayState, onProgress, onSampleEnd }) {
         this.onChange = onChange || (() => {});
         this.onPlayState = onPlayState || (() => {});
+        this.onProgress = onProgress || (() => {});
+        this.onSampleEnd = onSampleEnd || (() => {});
 
         this.tracks = [];
         // One entry per artist per venue. Some acts play two sets a night, and without this
@@ -99,6 +112,9 @@ export class Jukebox {
         this.played = [false, false];   // has this player ever actually started
         this.refused = [false, false];  // has the browser refused to start it
         this.fresh = [false, false];    // loaded a track that has not started yet (jump it in)
+        this.from = [null, null];       // where the current track started, in video seconds
+        this.full = false;              // the listener chose this track: play it to its end
+        this.advancing = false;         // onSampleEnd has fired for this track
         this.seeking = [false, false];  // mid-jump: the buffering that follows is not a pause
         this.active = 0;
         this.fade = null;
@@ -147,11 +163,13 @@ export class Jukebox {
     }
 
     /** Select a track without starting playback (respects autoplay policy). */
-    select(index, { play = false } = {}) {
+    /** @param {boolean} full  the listener chose it: no sample, it plays to its end */
+    select(index, { play = false, full = false } = {}) {
         if (index < 0 || index >= this.tracks.length) return;
         this.fade?.finish();
         if (this.index !== -1 && this.index !== index) this.history.push(this.index);
         this.index = index;
+        this.setFull(full);
         this.onChange(this.current);
         // cueVideoById loads without playing, so selecting a track never makes noise on its
         // own — the first play has to be a real user action.
@@ -179,6 +197,8 @@ export class Jukebox {
     /** Walk back through what has actually been listened to, not just index - 1. */
     previous() {
         this.fade?.finish();
+        // Going back to something is choosing it.
+        this.setFull(true);
         if (!this.history.length) {
             if (this.tracks.length) {
                 const back = (this.index - 1 + this.tracks.length) % this.tracks.length;
@@ -199,20 +219,22 @@ export class Jukebox {
      * to 1 (all new), `finish()` to jump to the end — or null when it simply cut (nothing
      * was wanted, or the second player is not ready).
      */
-    crossfadeTo(index) {
+    crossfadeTo(index, { full = false } = {}) {
         const other = 1 - this.active;
         if (!this.wanted || !this.ready[other] || this.refused[other] || index < 0 || index >= this.tracks.length) {
-            this.select(index, { play: this.wanted });
+            this.select(index, { play: this.wanted, full });
             return null;
         }
         this.fade?.finish();
         if (this.index !== -1 && this.index !== index) this.history.push(this.index);
         this.index = index;
+        this.setFull(full);
         const outgoing = this.players[this.active];
         const incoming = this.players[other];
         incoming.setVolume(0);
         incoming.loadVideoById(this.current.videoId);
         this.fresh[other] = true;
+        this.from[other] = null;
         // The incoming player is the jukebox's voice from now on; the outgoing one just fades.
         this.active = other;
         this.watch();
@@ -264,6 +286,7 @@ export class Jukebox {
             this.player.cueVideoById(this.current.videoId);
         }
         this.fresh[this.active] = true;
+        this.from[this.active] = null;
     }
 
     /**
@@ -292,6 +315,7 @@ export class Jukebox {
                 this.active = 1 - active;
                 this.player.loadVideoById(this.current.videoId);
                 this.fresh[this.active] = true;
+                this.from[this.active] = null;
             } else {
                 this.player.playVideo();
             }
@@ -303,10 +327,42 @@ export class Jukebox {
         this.fresh[i] = false;
         const player = this.players[i];
         const at = startPoint(player.getDuration?.() || 0);
+        const now = player.getCurrentTime?.() || 0;
         // Already past it (resumed, or YouTube remembered a position): leave it alone.
-        if (!at || (player.getCurrentTime?.() || 0) >= at - 1) return;
+        if (!at || now >= at - 1) {
+            this.from[i] = now;
+            return;
+        }
+        this.from[i] = at;
         this.seeking[i] = true;
         player.seekTo(at, true);
+    }
+
+    setFull(full) {
+        this.full = !!full;
+        this.advancing = false;
+    }
+
+    /**
+     * Every TICK_MS: report progress, and when a sample has had its time, ask for the next
+     * venue (once). Reads the active player's own clock, so a paused track is a paused sample.
+     */
+    tick() {
+        const i = this.active;
+        const player = this.players[i];
+        const from = this.from[i];
+        if (!player?.getCurrentTime || from == null) return this.onProgress(0);
+        const t = player.getCurrentTime();
+        if (this.full) {
+            const d = player.getDuration?.() || 0;
+            return this.onProgress(d ? t / d : 0);
+        }
+        const played = t - from;
+        this.onProgress(Math.max(0, Math.min(1, played / SAMPLE_S)));
+        if (!this.advancing && this.wanted && this.playing && this.tracks.length > 1 && played >= SAMPLE_S - SAMPLE_FADE_S) {
+            this.advancing = true;
+            this.onSampleEnd();
+        }
     }
 
     /**
@@ -330,6 +386,7 @@ export class Jukebox {
                                 if (i !== this.active) return;
                                 if (this.current) this._load(this.pendingPlay);
                                 this.pendingPlay = false;
+                                if (!this.ticker) this.ticker = setInterval(() => this.tick(), TICK_MS);
                                 resolve(this);
                             },
                             onStateChange: (e) => {
