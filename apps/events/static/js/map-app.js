@@ -10,7 +10,8 @@
  *   bottom sheet / loading    -> modules/ui.js
  *   wireframe city + flights  -> modules/flyover.js
  *   first-flight terminal     -> modules/briefing.js
- *   the three views + menu    -> modules/theme.js
+ *   the three views           -> modules/theme.js
+ *   the ☰ menu and dialogs    -> modules/menu.js
  *   now-playing animation     -> modules/visualizer.js
  *   first-visit spotlight     -> modules/coachmark.js
  */
@@ -22,7 +23,8 @@ import { Dock } from './modules/dock.js';
 import { pickEvent, venueState } from './modules/markers.js';
 import { Flyover } from './modules/flyover.js';
 import { Briefing } from './modules/briefing.js';
-import { currentTheme, ThemeMenu } from './modules/theme.js';
+import { currentTheme } from './modules/theme.js';
+import { CityMenu } from './modules/menu.js';
 import { Visualizer } from './modules/visualizer.js';
 import { Coachmark } from './modules/coachmark.js';
 
@@ -61,7 +63,7 @@ class WhatUpSFApp {
         this.ui.initialize();
         this.ui.showLoading('Tuning in…');
         // First, so the views can be switched even if the city fails to load.
-        new ThemeMenu(document.getElementById('citymenu-btn'), document.getElementById('citymenu'));
+        new CityMenu(document.getElementById('citymenu-btn'), document.getElementById('citymenu'));
 
         this.map = new MapManager('map', STADIA_KEY, this.theme);
         this.map.initialize();

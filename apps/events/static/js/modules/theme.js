@@ -9,15 +9,15 @@
  *
  * The choice is applied before first paint by an inline script in index.html, which writes
  * it to <body data-theme>; that attribute is the single source of truth read here. Switching
- * reloads the page: the wireframe city and the map's interaction model are set up once.
+ * (menu.js) reloads the page: the wireframe city and the map's interaction model are set up
+ * once.
  */
 
 export const THEME_KEY = 'whatupsf.theme';
 
 export const THEMES = {
     pan: {
-        name: 'Catch me if you Pan',
-        blurb: 'Light map. Drag and pinch to zoom.',
+        name: 'Catch Me if you Pan',
         tiles: 'alidade_smooth',
         view: 'free',          // pan and zoom
         flyover: false,
@@ -36,8 +36,7 @@ export const THEMES = {
         },
     },
     concrete: {
-        name: 'There will be Concrete',
-        blurb: 'The whole city, fixed. Tap anywhere for the nearest venue.',
+        name: 'There Will be Concrete',
         tiles: 'stamen_toner_lite',
         view: 'locked',        // no pan, no zoom
         flyover: false,
@@ -57,7 +56,6 @@ export const THEMES = {
     },
     matrix: {
         name: 'Escape from the Matrix',
-        blurb: 'Night map, green wireframe city, the flight in.',
         tiles: 'alidade_smooth_dark',
         view: 'fixed',         // pan only, at one scale
         flyover: true,
@@ -66,8 +64,6 @@ export const THEMES = {
     },
 };
 
-export const THEME_ORDER = ['pan', 'concrete', 'matrix'];
-
 export function currentThemeId() {
     const id = document.body.dataset.theme;
     return THEMES[id] ? id : 'pan';
@@ -75,63 +71,4 @@ export function currentThemeId() {
 
 export function currentTheme() {
     return THEMES[currentThemeId()];
-}
-
-/** The ☰ button over the map and the list of views it opens. */
-export class ThemeMenu {
-    /**
-     * @param {HTMLElement} button
-     * @param {HTMLElement} panel
-     */
-    constructor(button, panel) {
-        this.button = button;
-        this.panel = panel;
-        const current = currentThemeId();
-        panel.innerHTML = `
-            <div class="citymenu__head">WhatUpSF · View</div>
-            ${THEME_ORDER.map((id) => `
-                <button class="citymenu__opt${id === current ? ' is-current' : ''}" type="button" role="menuitemradio"
-                        aria-checked="${id === current}" data-theme-id="${id}">
-                    <b>${THEMES[id].name}</b>
-                    <span>${THEMES[id].blurb}</span>
-                </button>`).join('')}`;
-
-        button.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.toggle();
-        });
-        panel.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const opt = e.target.closest('[data-theme-id]');
-            if (opt) this.choose(opt.dataset.themeId);
-        });
-        document.addEventListener('click', () => this.toggle(false));
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.toggle(false); });
-        // Taps and scrolls on the menu are not taps on the map underneath.
-        if (window.L?.DomEvent) {
-            for (const el of [button, panel]) {
-                L.DomEvent.disableClickPropagation(el);
-                L.DomEvent.disableScrollPropagation(el);
-            }
-        }
-    }
-
-    toggle(open = !this.panel.classList.contains('is-open')) {
-        this.panel.classList.toggle('is-open', open);
-        this.button.setAttribute('aria-expanded', String(open));
-    }
-
-    choose(id) {
-        if (id === currentThemeId()) {
-            this.toggle(false);
-            return;
-        }
-        try {
-            window.localStorage.setItem(THEME_KEY, id);
-        } catch (e) {
-            // Storage off: the choice cannot outlive this page, so there is nothing to reload into.
-            return;
-        }
-        window.location.reload();
-    }
 }

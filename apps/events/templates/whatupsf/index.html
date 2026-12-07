@@ -497,22 +497,105 @@
         transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
     }
     .citymenu.is-open { opacity: 1; visibility: visible; transform: none; transition: opacity .18s ease, transform .18s ease; }
-    .citymenu__head {
-        padding: 8px 10px 6px;
+    .citymenu__title {
+        display: flex; align-items: center; gap: 9px;
+        padding: 9px 10px 10px;
+        font-size: 16px; font-weight: 800; letter-spacing: -.01em;
+        color: var(--text-0);
+    }
+    .citymenu__title svg { width: 22px; height: 22px; flex: none; color: var(--accent); }
+    .citymenu__label {
+        padding: 6px 10px 4px;
         font-size: 9.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase;
         color: var(--text-2);
     }
-    .citymenu__opt {
-        display: block; width: 100%;
+    .citymenu__opt, .citymenu__item {
+        display: flex; align-items: center; gap: 10px; width: 100%;
         padding: 10px 10px 10px 9px;
         text-align: left; background: none; border: 0; border-left: 3px solid transparent;
         border-radius: max(0px, calc(var(--radius) - 6px));
+        font-size: 14px; font-weight: 600;
         color: var(--text-0); cursor: pointer;
     }
-    .citymenu__opt b { display: block; font-size: 14px; font-weight: 600; }
-    .citymenu__opt span { display: block; margin-top: 2px; font-size: 12px; color: var(--text-1); }
-    .citymenu__opt:hover { background: var(--btn-bg); }
+    .citymenu__item { font-weight: 500; color: var(--text-1); }
+    .citymenu__item svg { width: 18px; height: 18px; flex: none; color: var(--text-2); }
+    .citymenu__opt:hover, .citymenu__item:hover { background: var(--btn-bg); color: var(--text-0); }
     .citymenu__opt.is-current { background: var(--btn-bg); border-left-color: var(--accent); }
+    .citymenu__rule { margin: 6px 4px; border: 0; border-top: 1px solid var(--ink-2); }
+
+    /* ---- station dialogs: Behind the Mic, Write to the Station (menu.js) ------ */
+
+    dialog.station {
+        padding: 0; border: 0; background: none;
+        width: min(420px, calc(100vw - 2 * var(--gutter)));
+        max-height: calc(100dvh - 40px);
+        color: var(--text-0);
+    }
+    dialog.station::backdrop { background: rgba(4,6,10,.6); }
+    .station__card {
+        padding: 16px 18px 18px;
+        background: var(--sheet-bg);
+        border: 1px solid var(--ink-2);
+        border-radius: max(var(--radius), 0px);
+        box-shadow: 0 18px 48px rgba(0,0,0,.35);
+    }
+    .station__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .station__head h2 { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+    .station__close {
+        width: 34px; height: 34px; margin-right: -8px;
+        display: grid; place-items: center;
+        background: none; border: 0; border-radius: 50%; cursor: pointer;
+        font-size: 24px; line-height: 1; color: var(--text-1);
+    }
+    .station__close:hover { background: var(--btn-bg); color: var(--text-0); }
+    .station__body { font-size: 14px; line-height: 1.55; color: var(--text-1); }
+    .station__body p + p { margin-top: 10px; }
+    .station__small { font-size: 12px; color: var(--text-2); }
+    .station__link { font-weight: 600; color: var(--text-0); word-break: break-all; user-select: all; }
+    .station__field { display: block; margin-bottom: 12px; }
+    .station__field span { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 600; color: var(--text-1); }
+    .station__field i { font-style: normal; font-weight: 400; color: var(--text-2); }
+    .station__field textarea, .station__field input {
+        display: block; width: 100%; box-sizing: border-box;
+        padding: 9px 10px;
+        font: inherit; font-size: 15px;
+        color: var(--text-0); background: var(--btn-bg);
+        border: 1px solid var(--btn-line); border-radius: max(0px, calc(var(--radius) - 4px));
+        resize: vertical;
+    }
+    .station__field textarea:focus, .station__field input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    /* People never see this field; only form-filling bots fill it in. */
+    .station__trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+    .station__actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+    .station__status { flex: 1; font-size: 12.5px; color: var(--text-1); }
+    .station__status a { color: var(--accent); }
+    .station__send {
+        padding: 10px 20px;
+        font: inherit; font-size: 14px; font-weight: 700;
+        color: #fff; background: var(--accent);
+        border: 0; border-radius: max(0px, calc(var(--radius) - 2px));
+        cursor: pointer;
+    }
+    .station__send:disabled { opacity: .5; cursor: default; }
+
+    .station-toast {
+        position: fixed; z-index: 1300; left: 50%; bottom: calc(var(--dock-h) + 24px);
+        transform: translate(-50%, 8px);
+        padding: 10px 16px;
+        font-size: 13px; font-weight: 600;
+        color: var(--text-0); background: var(--sheet-bg);
+        border: 1px solid var(--ink-2); border-radius: var(--radius);
+        box-shadow: 0 8px 24px rgba(0,0,0,.3);
+        opacity: 0; transition: opacity .25s ease, transform .25s ease;
+    }
+    .station-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+    body[data-theme="concrete"] .station__card { border: 2px solid #111; box-shadow: 6px 6px 0 #111; }
+    body[data-theme="concrete"] .station__head h2 { font-weight: 900; text-transform: uppercase; }
+    body[data-theme="concrete"] .station__send { color: #111; border: 2px solid #111; box-shadow: 3px 3px 0 #111; }
+    body[data-theme="matrix"] .station__head h2,
+    body[data-theme="matrix"] .citymenu__title span { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: .02em; }
+    body[data-theme="matrix"] .citymenu__title svg { color: #39ff6a; filter: drop-shadow(0 0 4px rgba(57,255,106,.6)); }
 
     /* ---- Catch me if you Pan: daylight -------------------------------------- */
 
@@ -568,7 +651,8 @@
     body[data-theme="concrete"] .recenter { display: none; }
     body[data-theme="concrete"] .citymenu-btn,
     body[data-theme="concrete"] .citymenu { border-width: 2px; box-shadow: 4px 4px 0 #111; backdrop-filter: none; }
-    body[data-theme="concrete"] .citymenu__opt b,
+    body[data-theme="concrete"] .citymenu__opt,
+    body[data-theme="concrete"] .citymenu__title,
     body[data-theme="concrete"] .dock__title { font-weight: 900; text-transform: uppercase; letter-spacing: -.01em; }
     body[data-theme="concrete"] .dock__eyebrow { color: #111; background: var(--accent); display: inline-block; padding: 2px 5px; }
     body[data-theme="concrete"] .dock__btn--play { border: 2px solid #111; box-shadow: 3px 3px 0 #111; }
@@ -610,7 +694,7 @@
 
     @media (prefers-reduced-motion: reduce) {
         .venue-mark, .dock__context, .dock__btn, .fov-label__box,
-        #event-bottom-sheet, .recenter, .flyskip, .term, .citymenu, .coach { transition: none !important; }
+        #event-bottom-sheet, .recenter, .flyskip, .term, .citymenu, .coach, .station-toast { transition: none !important; }
         .me-dot, .sel-halo--in, .recenter.is-locating,
         .sel-beacon, .venue-mark.is-selected,
         .dock.is-cued .dock__btn--play, .coach__hole::after { animation: none !important; }
@@ -640,10 +724,11 @@
         </svg>
     </button>
 
-    <button id="citymenu-btn" class="citymenu-btn" type="button" aria-label="Choose a view" aria-haspopup="true" aria-expanded="false">
+    <button id="citymenu-btn" class="citymenu-btn" type="button" aria-label="Menu" aria-haspopup="true" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <div id="citymenu" class="citymenu" role="menu"></div>
+    {% csrf_token %}
 
     <div id="loading-indicator">Tuning in…</div>
 </div>
@@ -654,5 +739,5 @@
 
 {% block extra_scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/static/js/map-app.js?v=20261206k"></script>
+<script type="module" src="/static/js/map-app.js?v=20261206l"></script>
 {% endblock %}

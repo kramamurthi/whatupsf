@@ -5,7 +5,7 @@ from django.http import HttpResponse
 from django.urls import path
 
 
-from apps.events.views import map_view, form_view, test_view
+from apps.events.views import map_view, form_view, test_view, feedback_view
 
 def health(_): return HttpResponse("ok")
 urlpatterns = [
@@ -22,4 +22,5 @@ urlpatterns = [
 ]
 urlpatterns += [path("health/", health)]
 urlpatterns += [path("api/map-data.json", map_view.render_json, name="map_data")]
+urlpatterns += [path("api/feedback", feedback_view.feedback, name="feedback")]
 urlpatterns += [path("marina/", include("apps.marina_views.urls"))]
