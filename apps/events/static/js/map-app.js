@@ -14,6 +14,7 @@
  *   the ☰ menu and dialogs    -> modules/menu.js
  *   now-playing animation     -> modules/visualizer.js
  *   first-visit spotlight     -> modules/coachmark.js
+ *   view usage analytics      -> modules/analytics.js
  */
 import { MapManager } from './modules/map-manager.js';
 import { UIManager } from './modules/ui.js';
@@ -23,7 +24,8 @@ import { Dock } from './modules/dock.js';
 import { pickEvent, venueState } from './modules/markers.js';
 import { Flyover } from './modules/flyover.js';
 import { Briefing } from './modules/briefing.js';
-import { currentTheme } from './modules/theme.js';
+import { currentTheme, currentThemeId } from './modules/theme.js';
+import { analytics } from './modules/analytics.js';
 import { CityMenu } from './modules/menu.js';
 import { Visualizer } from './modules/visualizer.js';
 import { Coachmark } from './modules/coachmark.js';
@@ -64,6 +66,7 @@ class WhatUpSFApp {
     async init() {
         this.ui.initialize();
         this.ui.showLoading('Tuning in…');
+        analytics.start(currentThemeId());
         // First, so the views can be switched even if the city fails to load.
         new CityMenu(document.getElementById('citymenu-btn'), document.getElementById('citymenu'));
 
@@ -83,6 +86,7 @@ class WhatUpSFApp {
             venues: this.venues,
             onChange: (track) => this.onTrackChanged(track),
             onPlayState: (playing) => {
+                analytics.setPlaying(playing);
                 this.dock.setPlaying(playing);
                 this.viz?.setPlaying(playing);
             },

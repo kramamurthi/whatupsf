@@ -22,6 +22,14 @@ export class Dock {
     _build() {
         this.host.innerHTML = `
             <div class="dock__progress" aria-hidden="true"><i></i></div>
+            <div class="dock__brand">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+                    <path class="dock__wave dock__wave--in" d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/>
+                    <path class="dock__wave dock__wave--out" d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>
+                </svg>
+                <span>WUPSF</span>
+            </div>
             <button class="dock__context" type="button">
                 <span class="dock__eyebrow"></span>
                 <span class="dock__title"></span>
@@ -42,7 +50,7 @@ export class Dock {
                 </button>
                 </div>
             </div>
-            <div class="dock__credit">WhatUpSF · via YouTube</div>
+            <div class="dock__credit">via YouTube</div>
             <div class="dock__player" aria-hidden="true"><div id="yt-host"></div></div>
         `;
 

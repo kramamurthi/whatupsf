@@ -50,7 +50,13 @@ stale cron line caused a multi-day outage once. Current jobs:
 | `30 7 * * *` | `bin/site_health_report.sh` (silent when healthy) |
 | `35 7 * * 1` | `bin/site_health_report.sh --heartbeat` |
 
-`bin/traffic_report.sh` reads nginx access logs; the app keeps no analytics.
+`bin/traffic_report.sh` reads nginx access logs. The only app-side analytics is
+view usage: `static/js/modules/analytics.js` beacons an anonymous per-tab session
+id, the view, and seconds visible/listening to `/api/beat`
+(`apps/events/views/analytics_view.py`), which appends JSON lines to
+`~/whatupsf_analytics/views-YYYY-MM.jsonl` (override with
+`WHATUPSF_ANALYTICS_DIR`). No cookies, IPs or user agents are stored. Read it with
+`$VENV/python manage.py view_report [--days N]`.
 
 ## How map data actually flows
 
@@ -126,7 +132,7 @@ Two invariants worth preserving:
   Only user gestures zoom, and only in `pan`. In `matrix`, `map-manager.js` pins
   min/max zoom to `FIXED_ZOOM = 13.7` (needs `zoomSnap: 0`), which the flyover
   relies on.
-- The module script tag carries a cache-busting query (`?v=20261206n`). Bump it
+- The module script tag carries a cache-busting query (`?v=20261206r`). Bump it
   when changing JS, or the browser will keep the old module.
 
 ## The scraper (`etl/daily_scraper.py`)

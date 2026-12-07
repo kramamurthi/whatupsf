@@ -284,7 +284,7 @@
         padding: 11px var(--gutter) calc(10px + var(--safe-b));
         background: var(--ink-1);
         display: grid;
-        grid-template-areas: "context" "transport" "credit";
+        grid-template-areas: "brand" "context" "transport" "credit";
         grid-template-columns: minmax(0, 1fr);
         gap: 2px;
     }
@@ -302,6 +302,31 @@
     }
     body[data-theme="concrete"] .dock__progress { top: -3px; height: 3px; }
     body[data-theme="matrix"] .dock__progress i { background: #39ff6a; box-shadow: 0 0 6px rgba(57,255,106,.7); }
+
+    /* The station's call sign over the player, with a beacon that broadcasts while it plays. */
+    .dock__brand {
+        grid-area: brand;
+        display: flex; align-items: center; gap: 6px;
+        margin-bottom: 4px;
+        font-size: 11px; font-weight: 800; letter-spacing: .22em;
+        color: var(--text-0);
+    }
+    .dock__brand svg { width: 16px; height: 16px; flex: none; color: var(--accent); overflow: visible; }
+    .dock__wave { opacity: .35; transition: opacity .3s ease; }
+    .dock.is-playing .dock__wave { animation: beaconWave 1.6s ease-out infinite; }
+    .dock.is-playing .dock__wave--out { animation-delay: .25s; }
+    @keyframes beaconWave {
+        0%   { opacity: .2; }
+        30%  { opacity: 1; }
+        100% { opacity: .2; }
+    }
+    body[data-theme="concrete"] .dock__brand { font-weight: 900; color: #111; }
+    body[data-theme="concrete"] .dock__brand svg { color: #111; }
+    body[data-theme="matrix"] .dock__brand {
+        font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        color: #39ff6a; text-shadow: 0 0 6px rgba(57,255,106,.55);
+    }
+    body[data-theme="matrix"] .dock__brand svg { color: #39ff6a; filter: drop-shadow(0 0 4px rgba(57,255,106,.6)); }
 
     .dock__context {
         grid-area: context;
@@ -694,10 +719,10 @@
     @media (min-width: 768px) {
         :root { --dock-h: 116px; --gutter: 26px; }
         .dock {
-            grid-template-areas: "context transport credit";
+            grid-template-areas: "brand transport credit" "context transport credit";
             grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
             align-items: center;
-            gap: 20px;
+            gap: 0 20px;
         }
         .dock__transport { margin-top: 0; min-width: 440px; }
         .dock__credit { text-align: right; margin-top: 0; }
@@ -712,7 +737,7 @@
         #event-bottom-sheet, .recenter, .flyskip, .term, .citymenu, .coach, .station-toast { transition: none !important; }
         .me-dot, .sel-halo--in, .recenter.is-locating,
         .sel-beacon, .venue-mark.is-selected,
-        .dock.is-cued .dock__btn--play, .coach__hole::after { animation: none !important; }
+        .dock.is-cued .dock__btn--play, .coach__hole::after, .dock.is-playing .dock__wave { animation: none !important; }
         .sel-beacon { display: none; }
     }
 </style>
@@ -754,5 +779,5 @@
 
 {% block extra_scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/static/js/map-app.js?v=20261206n"></script>
+<script type="module" src="/static/js/map-app.js?v=20261206r"></script>
 {% endblock %}

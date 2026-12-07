@@ -1,7 +1,7 @@
 /**
  * Menu — the ☰ over the map.
  *
- *   Tune In to WhatUpSF
+ *   Tune into WUPSF ((•))
  *   CHOOSE YOUR REALITY      the three views (theme.js); choosing one reloads into it
  *   ────────────────────
  *   Behind the Mic           about the station
@@ -9,6 +9,7 @@
  *   Spread the Signal        the device's share sheet, or the link copied
  */
 import { THEMES, THEME_KEY, currentThemeId } from './theme.js';
+import { analytics } from './analytics.js';
 
 // The order the realities are offered in.
 const REALITIES = ['matrix', 'concrete', 'pan'];
@@ -35,7 +36,7 @@ export class CityMenu {
         this.panel = panel;
         const current = currentThemeId();
         panel.innerHTML = `
-            <div class="citymenu__title">${ICONS.signal}<span>Tune In to WhatUpSF</span></div>
+            <div class="citymenu__title"><span>Tune into WUPSF</span>${ICONS.signal}</div>
             <div class="citymenu__label">Choose your reality</div>
             ${REALITIES.map((id) => `
                 <button class="citymenu__opt${id === current ? ' is-current' : ''}" type="button" role="menuitemradio"
@@ -87,6 +88,7 @@ export class CityMenu {
             // Storage off: the choice cannot outlive this page, so there is nothing to reload into.
             return;
         }
+        analytics.switchTo(id);
         window.location.reload();
     }
 
