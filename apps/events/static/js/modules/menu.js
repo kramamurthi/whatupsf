@@ -94,12 +94,15 @@ export class CityMenu {
 
     about() {
         dialog('Behind the Mic', `
-            <p>WhatUpSF is a live map of San Francisco's music tonight. It keeps up with the
-               calendars of the city's venues, puts tonight's shows on the map, and finds a track
-               for each act, so you can hear them before you head out.</p>
-            <p>Pick a show, press play, and follow the music across the city.</p>
-            <p class="station__small">Music plays from YouTube. Listings come from the venues'
-               own calendars, and plans change, so check with the venue before you go.</p>`);
+            <p>Welcome to WUPSF, an independent internet radio station with a simple idea: what if
+               you could tune into the music being performed across San Francisco tonight?</p>
+            <p>Our programming follows the city's live music calendar. From neighborhood bars to
+               concert halls, we find who's playing, put them on the map, and bring their music to
+               your speakers. A different lineup every day, curated by the city itself.</p>
+            <p>Tune in, discover someone new, and maybe catch them live tonight.</p>
+            <p class="station__small">Music streams from YouTube. Show listings come directly from
+               venue calendars. Plans change, so check with the venue before heading out.</p>
+            <p class="station__signoff">Your city. Your frequency.</p>`);
     }
 
     // --- Write to the Station ------------------------------------------------------------
