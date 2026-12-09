@@ -4,6 +4,7 @@ from collections import OrderedDict
 import json
 from firebase import firebase
 import datetime
+import random
 from time import strftime
 import sys
 import os
@@ -57,10 +58,30 @@ def setLatLng(dbName, tblName):
         place, (lat, lng) = googleEncoder.geocode(address)
         print("%s: %.5f, %.5f" % (place, lat, lng))
 
+def get_karaoke_songs(cursor):
+    """Active songs from the karaoke table as (artist, title, media_url, bpm) tuples.
+
+    Kept apart from the main query on purpose: if the table is missing or the query fails,
+    karaoke nights simply stay silent instead of get_latest_info returning None and
+    publish.json being written as null.
+    """
+    try:
+        cursor.execute("SELECT artist, title, media_url, bpm FROM karaoke "
+                       "WHERE active = 1 AND media_url <> ''")
+        return list(cursor.fetchall())
+    except Exception as e:
+        print("Warning: karaoke songs unavailable, karaoke nights stay silent:", e)
+        return []
+
+
 def get_latest_info(dbName):
 
     db = get_db_connection(dbName)
     cursor = db.cursor()
+    karaoke_songs = get_karaoke_songs(cursor)
+    # Dealt like cards: shuffled once, one per karaoke night, so no two venues share a song
+    # until every song has been used. Only then is a fresh shuffle dealt.
+    karaoke_deck = []
     # Outside Lands stages are excluded: they only ever have events during the festival,
     # so citywide they would sit in Golden Gate Park as permanently dead markers. The rows
     # and their coordinates stay in the DB for osl_ingest.py to reuse next August.
@@ -93,13 +114,24 @@ def get_latest_info(dbName):
             if row[7]:  # band name — real event row
                 fmt = '%I:%M %p'
                 event_time = (datetime.datetime.min + row[6]).time() if row[6] else None
-                venue_map[venue_name]['events'].append({
+                event = {
                     'eventName': row[7],
                     'eventTime': event_time.strftime(fmt) if event_time else '',
                     'eventPrice': str(row[4]) + '$' if row[4] else '',
                     'eventUrl': row[8] or '',
                     'eventBpm': row[9],
-                })
+                }
+                # A karaoke night has no music of its own (the scraper leaves non-music acts
+                # unenriched), so give it a random song from the karaoke table. A media_url set
+                # on the band by hand still wins.
+                if karaoke_songs and not event['eventUrl'] and 'karaoke' in row[7].lower():
+                    if not karaoke_deck:
+                        karaoke_deck = random.sample(karaoke_songs, len(karaoke_songs))
+                    artist, title, media_url, bpm = karaoke_deck.pop()
+                    event['eventUrl'] = media_url
+                    event['eventBpm'] = bpm
+                    event['eventSong'] = f'{artist} - {title}'
+                venue_map[venue_name]['events'].append(event)
 
         return list(venue_map.values())
 

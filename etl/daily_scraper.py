@@ -1020,10 +1020,11 @@ def save_cache(results, suffix=''):
     print(f"  [CACHE] Saved to {path}")
 
 
-def load_cache():
-    if not os.path.exists(CACHE_FILE):
-        raise FileNotFoundError(f"No cache file found at {CACHE_FILE}. Run without --phase 4 first.")
-    with open(CACHE_FILE) as f:
+def load_cache(suffix=''):
+    path = CACHE_FILE.replace('.json', f'{suffix}.json') if suffix else CACHE_FILE
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"No cache file found at {path}. Run without --phase 4 first.")
+    with open(path) as f:
         return json.load(f)
 
 
@@ -1204,7 +1205,7 @@ def run_full_pipeline():
     print(f"{'=' * 60}\n")
 
     pipeline_error = None
-    inserted = skipped = failed_events = 0
+    inserted = purged_events = failed_events = 0
     venue_errors = []
 
     try:
@@ -1400,7 +1401,8 @@ if __name__ == '__main__':
     parser.add_argument('--phase', type=int, choices=[1, 2, 3, 4], default=None,
                         help='Run only up to this phase (default: run all)')
     parser.add_argument('--venue', type=int, default=None,
-                        help='Run against a single venue by ID (all phases); use --phase to stop early')
+                        help='Run against a single venue by ID (all phases); use --phase 1-3 to stop early, '
+                             '--phase 4 to insert from that venue\'s cache without re-scraping')
     parser.add_argument('--debug', action='store_true',
                         help='Enable verbose debug logging')
     parser.add_argument('--backfill-media', action='store_true',
@@ -1459,6 +1461,22 @@ if __name__ == '__main__':
             print("Use the festival's structured API instead:  python osl_ingest.py")
             sys.exit(1)
         print(f"[{vid}] {vname}  ({vurl})\n")
+        if phase == 4:
+            # Insert what an earlier --venue run (phase 3 or later) parsed and cached,
+            # instead of re-scraping and calling OpenAI again.
+            try:
+                venue_result = load_cache(suffix=f'_{vid}')
+            except FileNotFoundError as e:
+                print(f"  [FAIL] {e}")
+                print(f"  Create it with:  python daily_scraper.py --venue {vid} --phase 3")
+                sys.exit(1)
+            cache_path = CACHE_FILE.replace('.json', f'_{vid}.json')
+            cached_at = datetime.datetime.fromtimestamp(os.path.getmtime(cache_path))
+            n_events = sum(len(r.get('events', [])) for r in venue_result)
+            print(f"  [CACHE] Loaded {n_events} events from {cache_path} "
+                  f"(saved {cached_at:%Y-%m-%d %H:%M})\n")
+            run_phase4(venue_result)
+            sys.exit(0)
         cal_url, method = discover_calendar_url(vid, vname, vurl, vcal)
         if not cal_url:
             print("  [FAIL] Could not discover calendar URL")
