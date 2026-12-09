@@ -15,6 +15,7 @@
  *   now-playing animation     -> modules/visualizer.js
  *   first-visit spotlight     -> modules/coachmark.js
  *   view usage analytics      -> modules/analytics.js
+ *   karaoke nights            -> modules/karaoke-reel.js
  */
 import { MapManager } from './modules/map-manager.js';
 import { UIManager } from './modules/ui.js';
@@ -29,6 +30,7 @@ import { analytics } from './modules/analytics.js';
 import { CityMenu } from './modules/menu.js';
 import { Visualizer } from './modules/visualizer.js';
 import { Coachmark } from './modules/coachmark.js';
+import { KaraokeReel, karaokeSongs } from './modules/karaoke-reel.js';
 
 const STADIA_KEY = '1ce6d341-6ad2-4e0e-a58f-9948f9f8d224';
 // Beyond this, the user is not really in the city, and "nearest" is not worth announcing.
@@ -105,6 +107,19 @@ class WhatUpSFApp {
             },
         });
         this.dock.setEnabled(this.jukebox.count > 0);
+        // Karaoke nights open full screen from the dock. The map's music steps aside while
+        // someone sings, and comes back if it was playing.
+        this.reel = new KaraokeReel({
+            onOpen: () => {
+                this.coach?.dismiss();
+                this.resumeAfterReel = this.jukebox.playing;
+                if (this.jukebox.playing) this.jukebox.toggle();
+            },
+            onClose: () => {
+                if (this.resumeAfterReel && !this.jukebox.playing) this.jukebox.toggle();
+                this.resumeAfterReel = false;
+            },
+        });
         this.viz = new Visualizer(this.dock.vizHost, this.dock.keysEl, this.theme.viz);
         if (this.jukebox.current) this.viz.setBpm(this.jukebox.current.bpm);
 
@@ -343,6 +358,10 @@ class WhatUpSFApp {
         } else if (track.time) {
             bits.push(track.time);
         }
+        // A karaoke night says how to get to the reel; the dock is the way in (openDetail).
+        if (karaokeSongs(track.event)) {
+            return { eyebrow: 'KARAOKE · TAP TO SING', title: track.artist, sub: bits.join(' · ') };
+        }
         return {
             eyebrow: pick ? pick.label : (this.map.userPosition ? 'NEAR YOU TONIGHT' : 'TONIGHT'),
             title: track.artist,
@@ -396,6 +415,17 @@ class WhatUpSFApp {
         const name = this.map.selected?.venueData?.venue || track?.venue;
         const venue = this.venues.find((v) => v.venue === name);
         if (!venue) return;
+
+        // A karaoke night opens its reel instead of the listing.
+        const night = (venue.events || []).find((e) => karaokeSongs(e));
+        if (night) {
+            this.reel.open({
+                name: night.eventName,
+                where: [venue.venue, night.eventTime].filter(Boolean).join(' · '),
+                songs: karaokeSongs(night),
+            });
+            return;
+        }
 
         const rows = (venue.events || [])
             .filter((e) => (e.eventName || '').trim())

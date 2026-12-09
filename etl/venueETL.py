@@ -127,10 +127,18 @@ def get_latest_info(dbName):
                 if karaoke_songs and not event['eventUrl'] and 'karaoke' in row[7].lower():
                     if not karaoke_deck:
                         karaoke_deck = random.sample(karaoke_songs, len(karaoke_songs))
-                    artist, title, media_url, bpm = karaoke_deck.pop()
+                    dealt = karaoke_deck.pop()
+                    artist, title, media_url, bpm = dealt
                     event['eventUrl'] = media_url
                     event['eventBpm'] = bpm
                     event['eventSong'] = f'{artist} - {title}'
+                    # The whole songbook for the karaoke reel to swipe through: the dealt song
+                    # first, the rest in a shuffled order of their own.
+                    rest = [s for s in karaoke_songs if s is not dealt]
+                    event['eventKaraoke'] = [
+                        {'url': s[2], 'artist': s[0], 'title': s[1], 'bpm': s[3]}
+                        for s in [dealt] + random.sample(rest, len(rest))
+                    ]
                 venue_map[venue_name]['events'].append(event)
 
         return list(venue_map.values())
