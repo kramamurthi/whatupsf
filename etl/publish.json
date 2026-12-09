@@ -59,8 +59,9 @@
                 "eventName": "Karaoke Tuesdays",
                 "eventTime": "08:00 PM",
                 "eventPrice": "",
-                "eventUrl": "",
-                "eventBpm": null
+                "eventUrl": "https://www.youtube.com/watch?v=nbmVTIYkbOo",
+                "eventBpm": null,
+                "eventSong": "Britney Spears - Baby One More Time"
             }
         ]
     },
@@ -168,8 +169,9 @@
                 "eventName": "KILOWATT KARAOKE",
                 "eventTime": "09:00 PM",
                 "eventPrice": "",
-                "eventUrl": "",
-                "eventBpm": null
+                "eventUrl": "https://www.youtube.com/watch?v=xyF04rAhHaQ",
+                "eventBpm": null,
+                "eventSong": "Queen - Bohemian Rhapsody"
             }
         ]
     },
@@ -190,8 +192,9 @@
                 "eventName": "Karaoke Tuesday",
                 "eventTime": "09:00 PM",
                 "eventPrice": "",
-                "eventUrl": "",
-                "eventBpm": null
+                "eventUrl": "https://www.youtube.com/watch?v=nDnjbNnPksg",
+                "eventBpm": null,
+                "eventSong": "ABBA - Dancing Queen"
             }
         ]
     },
@@ -255,7 +258,7 @@
                 "eventName": "The Edgetone Records Independent Music Showcase",
                 "eventTime": "07:00 PM",
                 "eventPrice": "",
-                "eventUrl": "https://www.youtube.com/watch?v=l6wOx6h3JnE",
+                "eventUrl": "https://www.youtube.com/watch?v=ptdGsjClXiA",
                 "eventBpm": 120
             }
         ]
